@@ -136,7 +136,7 @@ class _MoliyaWave extends StatefulWidget {
 }
 class _MoliyaWaveState extends State<_MoliyaWave> with SingleTickerProviderStateMixin {
  late final AnimationController controller;
- @override void initState(){super.initState();controller=AnimationController(vsync:this,duration:const Duration(milliseconds:2800))..repeat();}
+ @override void initState(){super.initState();controller=AnimationController(vsync:this,duration:const Duration(milliseconds:4800))..repeat();}
  @override void dispose(){controller.dispose();super.dispose();}
  @override Widget build(BuildContext context){final reduced=MediaQuery.of(context).disableAnimations;return SizedBox(height:150,child:AnimatedBuilder(animation:controller,builder:(_,__)=>Row(crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(5,(i){final phase=(controller.value+i*0.16)%1.0;final wave=Curves.easeInOut.transform(phase<0.5?phase*2:2-phase*2);return Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:Container(height:reduced?[85.0,125.0,48.0,90.0,45.0][i]:45+80*wave,decoration:BoxDecoration(color:Colors.grey.withAlpha(24),borderRadius:BorderRadius.circular(17)))));}))));}
 }
