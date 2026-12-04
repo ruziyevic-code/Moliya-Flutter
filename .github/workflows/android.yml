@@ -39,7 +39,15 @@ jobs:
             curl --fail --location --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$weight.ttf" -o "app_build/assets/fonts/Poppins-$weight.ttf"
           done
           curl --fail --location "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/OFL.txt" -o app_build/assets/fonts/OFL.txt
-          printf '  assets:\n    - assets/fonts/\n' >> app_build/pubspec.yaml
+          mkdir -p app_build/assets/emoji
+          for pair in 'Briefcase:briefcase' 'Money with wings:money_with_wings' 'Shopping cart:shopping_cart' 'Gear:gear' 'Taxi:taxi' 'House:house' 'Books:books' 'Hamburger:hamburger' 'Package:package'; do
+            folder="${pair%%:*}"
+            name="${pair##*:}"
+            folder="${folder// /%20}"
+            curl --fail --location --retry 2 "https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/$folder/3D/${name}_3d.png" -o "app_build/assets/emoji/$name.png" || rm -f "app_build/assets/emoji/$name.png"
+          done
+          curl --fail --location "https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/LICENSE" -o app_build/assets/emoji/LICENSE
+          printf '  assets:\n    - assets/fonts/\n    - assets/emoji/\n' >> app_build/pubspec.yaml
       - name: Resolve dependencies
         working-directory: app_build
         run: flutter pub get
