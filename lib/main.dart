@@ -18,7 +18,7 @@ class Moliya extends StatefulWidget {
 }
 class _MoliyaState extends State<Moliya>{
  List<Map<String,dynamic>> tx=[], goals=[];
- int page=0, period=2, theme=0;
+ int page=0, period=0, theme=0;
  DateTime month=DateTime.now(); String? selected;
  final names=['Bosh sahifa','Tarix','Statistika','Maqsadlar','Sozlamalar'];
  final icons=[Icons.home_outlined,Icons.receipt_long_outlined,Icons.bar_chart_rounded,Icons.flag_outlined,Icons.settings_outlined];
@@ -49,7 +49,8 @@ class _MoliyaState extends State<Moliya>{
  appBar:AppBar(toolbarHeight:72,title:page==0?GestureDetector(onTap:()=>choosePeriod(c),child:pill(Row(mainAxisSize:MainAxisSize.min,children:[Text(['Bugun','Hafta','Oy','Yil'][period],style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600)),const SizedBox(width:8),const Icon(Icons.keyboard_arrow_down,size:20)]))):Text(names[page],style:const TextStyle(fontSize:24,fontWeight:FontWeight.w700)),leading:(page==4||page==1)?IconButton(icon:const Icon(Icons.arrow_back),onPressed:()=>setState(()=>page=0)):null,actions:[if(page==0)...[roundAction(Icons.calendar_today_outlined,()=>setState(()=>page=1)),roundAction(Icons.settings_outlined,()=>setState(()=>page=4)),const SizedBox(width:12)]]),
  body:SafeArea(child:AnimatedSwitcher(duration:const Duration(milliseconds:280),transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(0,.025),end:Offset.zero).animate(animation),child:child)),child:ListView(key:ValueKey(page),padding:const EdgeInsets.all(16),children:content(c)))),
  bottomNavigationBar:SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(16,8,16,12),child:Row(children:[
- Expanded(child:Container(height:64,padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:surface,borderRadius:BorderRadius.circular(40),border:Border.all(color:Colors.grey.withAlpha(45))),child:Row(children:[0,2,3].map((i)=>Expanded(child:Tooltip(message:names[i],child:InkWell(borderRadius:BorderRadius.circular(40),onTap:()=>setState(()=>page=i),child:AnimatedContainer(duration:const Duration(milliseconds:220),decoration:BoxDecoration(color:page==i?Colors.grey.withAlpha(48):Colors.transparent,borderRadius:BorderRadius.circular(40)),child:Icon(icons[i],size:23,color:page==i?seed:Colors.grey)))))).toList()))),
+ Container(height:58,padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:surface,borderRadius:BorderRadius.circular(40),border:Border.all(color:Colors.grey.withAlpha(45))),child:Row(mainAxisSize:MainAxisSize.min,children:[0,2,3].map((i)=>SizedBox(width:48,height:48,child:Tooltip(message:names[i],child:InkWell(borderRadius:BorderRadius.circular(40),onTap:()=>setState(()=>page=i),child:AnimatedContainer(duration:const Duration(milliseconds:220),decoration:BoxDecoration(color:page==i?Colors.grey.withAlpha(48):Colors.transparent,borderRadius:BorderRadius.circular(40)),child:Icon(icons[i],size:23,color:page==i?seed:Colors.grey)))))).toList())),
+ const Spacer(),
  const SizedBox(width:80)
  ]))),
 
