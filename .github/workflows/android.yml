@@ -24,6 +24,16 @@ jobs:
           cp lib/main.dart app_build/lib/main.dart
           rm -f app_build/test/widget_test.dart
           sed -i 's/android:label="moliya"/android:label="Moliya"/' app_build/android/app/src/main/AndroidManifest.xml
+          mkdir -p app_build/android/app/src/main/res/drawable
+          cat > app_build/android/app/src/main/res/drawable/moliya_icon.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#161618" android:pathData="M0,0H108V108H0Z"/>
+            <path android:fillColor="#FA535E" android:pathData="M24,30H78Q86,30 86,38V76Q86,84 78,84H30Q22,84 22,76V38Q22,30 30,30Z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M67,48H89V66H67Q58,66 58,57Q58,48 67,48Z"/>
+            <path android:fillColor="#FA535E" android:pathData="M68,53A4,4 0,1 0,68 61A4,4 0,1 0,68 53Z"/>
+          </vector>
+          EOF
+          sed -i 's|@mipmap/ic_launcher|@drawable/moliya_icon|' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/assets/fonts
           for weight in Regular Medium SemiBold Bold; do
             curl --fail --location --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$weight.ttf" -o "app_build/assets/fonts/Poppins-$weight.ttf"
@@ -38,8 +48,18 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Build APK
         working-directory: app_build
-        run: flutter build apk --debug
+        run: flutter build apk --release --split-per-abi
+      - name: Verify APK archive and signature
+        working-directory: app_build
+        run: |
+          APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          unzip -t "$APK" > /dev/null
+          SDK_TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$SDK_TOOLS" verify --verbose --print-certs "$APK"
+          ls -lh "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: Moliya-APK
-          path: app_build/build/app/outputs/flutter-apk/app-debug.apk
+          name: Moliya-Release-arm64
+          path: app_build/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          compression-level: 0
+          if-no-files-found: error
