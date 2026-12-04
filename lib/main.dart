@@ -78,6 +78,7 @@ class _MoliyaState extends State<Moliya>{
  const SizedBox(height:12),
  Center(child:pill(Row(mainAxisSize:MainAxisSize.min,children:List.generate(2,(i)=>GestureDetector(onTap:()=>setState(()=>showIncome=i==1),child:AnimatedContainer(duration:const Duration(milliseconds:200),padding:const EdgeInsets.symmetric(horizontal:12,vertical:7),decoration:BoxDecoration(color:showIncome==(i==1)?Colors.grey.withAlpha(40):Colors.transparent,borderRadius:BorderRadius.circular(30)),child:Row(children:[sign(i==1,size:22),const SizedBox(width:7),Text(NumberFormat.decimalPattern('en_US').format(i==1?inc:out).replaceAll(',', ' '),style:const TextStyle(fontWeight:FontWeight.w600))]))))))),
  const SizedBox(height:36),
+ if(a.isEmpty) const _MoliyaWave() else
  SizedBox(height:150,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(5,(i){
  final now=DateTime.now();final today=DateTime(now.year,now.month,now.day);final start=[today,today.subtract(Duration(days:today.weekday-1)),DateTime(now.year,now.month),DateTime(now.year)][period];final days=today.difference(start).inDays+1;
  final values=List.generate(5,(k)=>sum(a.where((t){final d=DateTime.parse(t['date']).difference(start).inDays;return (d*5~/days).clamp(0,4)==k;}).toList(),showIncome?'in':'out'));
@@ -127,4 +128,15 @@ class _MoliyaState extends State<Moliya>{
  Widget field(TextEditingController t,String label,{bool numeric=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:TextField(controller:t,keyboardType:numeric?TextInputType.number:TextInputType.text,decoration:InputDecoration(isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:13),labelText:label,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14)))));
  Future<void> newGoal(BuildContext c)async{final name=TextEditingController(),target=TextEditingController(),saved=TextEditingController(text:'0');await showDialog(context:c,builder:(d)=>AlertDialog(title:const Text('Yangi maqsad'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[field(name,'Nomi'),field(target,'Kerakli summa',numeric:true),field(saved,'Yig‘ilgan summa',numeric:true)])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Bekor qilish')),FilledButton(onPressed:(){final t=int.tryParse(target.text),s=int.tryParse(saved.text);if(t==null||t<=0||s==null||s<0||name.text.trim().isEmpty)return;change(()=>goals.add({'name':name.text.trim(),'target':t,'saved':s}));Navigator.pop(d);},child:const Text('Saqlash'))]));name.dispose();target.dispose();saved.dispose();}
  Future<void> goalAmount(BuildContext c,Map<String,dynamic> g,int sign)async{final a=TextEditingController();await showDialog(context:c,builder:(d)=>AlertDialog(title:Text(sign==1?'Pul qo‘shish':'Pul ayirish'),content:field(a,'Summa',numeric:true),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Bekor qilish')),FilledButton(onPressed:(){final n=int.tryParse(a.text);if(n==null||n<=0||g['saved']+sign*n<0)return;change(()=>g['saved']+=sign*n);Navigator.pop(d);},child:const Text('Saqlash'))]));a.dispose();}
+}
+
+class _MoliyaWave extends StatefulWidget {
+ const _MoliyaWave();
+ @override State<_MoliyaWave> createState()=>_MoliyaWaveState();
+}
+class _MoliyaWaveState extends State<_MoliyaWave> with SingleTickerProviderStateMixin {
+ late final AnimationController controller;
+ @override void initState(){super.initState();controller=AnimationController(vsync:this,duration:const Duration(milliseconds:2800))..repeat();}
+ @override void dispose(){controller.dispose();super.dispose();}
+ @override Widget build(BuildContext context){final reduced=MediaQuery.of(context).disableAnimations;return SizedBox(height:150,child:AnimatedBuilder(animation:controller,builder:(_,__)=>Row(crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(5,(i){final phase=(controller.value+i*0.16)%1.0;final wave=Curves.easeInOut.transform(phase<0.5?phase*2:2-phase*2);return Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:Container(height:reduced?[85.0,125.0,48.0,90.0,45.0][i]:45+80*wave,decoration:BoxDecoration(color:Colors.grey.withAlpha(24),borderRadius:BorderRadius.circular(17)))));}))));}
 }
