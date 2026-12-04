@@ -26,11 +26,19 @@ jobs:
           sed -i 's/android:label="moliya"/android:label="Moliya"/' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/android/app/src/main/res/drawable
           cat > app_build/android/app/src/main/res/drawable/moliya_icon.xml <<'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-            <path android:fillColor="#161618" android:pathData="M0,0H108V108H0Z"/>
-            <path android:fillColor="#FA535E" android:pathData="M24,30H78Q86,30 86,38V76Q86,84 78,84H30Q22,84 22,76V38Q22,30 30,30Z"/>
-            <path android:fillColor="#FFFFFF" android:pathData="M67,48H89V66H67Q58,66 58,57Q58,48 67,48Z"/>
-            <path android:fillColor="#FA535E" android:pathData="M68,53A4,4 0,1 0,68 61A4,4 0,1 0,68 53Z"/>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:pathData="M0,0H108V108H0Z">
+              <aapt:attr name="android:fillColor"><gradient android:startX="0" android:startY="0" android:endX="108" android:endY="108" android:startColor="#34394F" android:centerColor="#0C0D15" android:endColor="#242A3B" android:type="linear"/></aapt:attr>
+            </path>
+            <path android:pathData="M26,41Q26,32 34,32Q39,32 43,37L57,53L46,65L37,55V75Q37,79 33,79Q26,79 26,71Z">
+              <aapt:attr name="android:fillColor"><gradient android:startX="26" android:startY="32" android:endX="58" android:endY="79" android:startColor="#FFFFFF" android:endColor="#B8BEDC" android:type="linear"/></aapt:attr>
+            </path>
+            <path android:pathData="M70,49L82,42V71Q82,79 75,79Q70,79 70,74Z">
+              <aapt:attr name="android:fillColor"><gradient android:startX="76" android:startY="42" android:endX="76" android:endY="79" android:startColor="#BC2348" android:endColor="#F4E9FA" android:type="linear"/></aapt:attr>
+            </path>
+            <path android:pathData="M43,58Q48,64 53,56L66,38Q71,31 76,32Q82,33 82,42V49Q78,43 73,50L60,68Q54,76 47,69L39,61Z">
+              <aapt:attr name="android:fillColor"><gradient android:startX="75" android:startY="32" android:endX="49" android:endY="73" android:startColor="#FF8BA2" android:endColor="#F51F43" android:type="linear"/></aapt:attr>
+            </path>
           </vector>
           EOF
           sed -i 's|@mipmap/ic_launcher|@drawable/moliya_icon|' app_build/android/app/src/main/AndroidManifest.xml
