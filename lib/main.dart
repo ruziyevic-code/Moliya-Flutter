@@ -21,7 +21,7 @@ class _MoliyaState extends State<Moliya>{
  DateTime month=DateTime.now(); String? selected;
  final names=['Bosh sahifa','Tarix','Statistika','Maqsadlar','Sozlamalar'];
  final icons=[Icons.home_outlined,Icons.receipt_long_outlined,Icons.bar_chart_rounded,Icons.flag_outlined,Icons.settings_outlined];
- final green=const Color(0xff38b98a), red=const Color(0xffed7884);
+ final green=const Color(0xff269e72), red=const Color(0xfffa535e);
  String day(DateTime d)=>DateFormat('yyyy-MM-dd').format(d);
  String money(num n)=>'${NumberFormat.decimalPattern('en_US').format(n).replaceAll(',', ' ')} so‘m';
  @override void initState(){super.initState();try{
@@ -39,17 +39,26 @@ class _MoliyaState extends State<Moliya>{
  }
  String emoji(String s){s=s.toLowerCase();if(s.contains('ish')||s.contains('maosh'))return '💼';if(s.contains('ovqat'))return '🛒';if(s.contains('transport'))return '🚕';if(s.contains('noutbuk')||s.contains('kompyuter'))return '💻';if(s.contains('telefon'))return '📱';if(s.contains('ta’lim')||s.contains('kitob'))return '📚';if(s.contains('uy'))return '🏠';if(s.contains('savdo'))return '🛍️';if(s.contains('dori')||s.contains('sog‘liq'))return '💊';if(s.contains('stol')||s.contains('stul'))return '🪑';if(s.contains('avto')||s.contains('benzin'))return '🚗';if(s.contains('internet'))return '🌐';return '💰';}
  @override Widget build(BuildContext context){
- final seed=theme==2?Colors.cyan:const Color(0xffef476f);
+ final seed=theme==2?Colors.cyan:const Color(0xfffa535e);
  final dark=theme!=1;
  final bg=theme==2?const Color(0xff101c2a):dark?const Color(0xff101012):const Color(0xfff5f6f8);
  final surface=theme==2?const Color(0xff1b2b3c):dark?const Color(0xff1c1c1f):Colors.white;
- final base=ThemeData(useMaterial3:true,scaffoldBackgroundColor:bg,cardColor:surface,colorScheme:ColorScheme.fromSeed(seedColor:seed,brightness:dark?Brightness.dark:Brightness.light).copyWith(surface:surface),appBarTheme:AppBarTheme(backgroundColor:bg,scrolledUnderElevation:0),filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(minimumSize:const Size(0,52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)))));
+ final base=ThemeData(useMaterial3:true,scaffoldBackgroundColor:bg,cardColor:surface,colorScheme:ColorScheme.fromSeed(seedColor:seed,brightness:dark?Brightness.dark:Brightness.light).copyWith(surface:surface,primary:seed,onPrimary:Colors.white,onSurface:dark?const Color(0xfff5f5f5):const Color(0xff18181a),surfaceContainerLow:surface,surfaceContainerHigh:surface),appBarTheme:AppBarTheme(backgroundColor:bg,scrolledUnderElevation:0),filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(minimumSize:const Size(0,52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)))));
  return MaterialApp(debugShowCheckedModeBanner:false,title:'Moliya',theme:base.copyWith(textTheme:GoogleFonts.poppinsTextTheme(base.textTheme)),home:Builder(builder:(c)=>Scaffold(
- appBar:AppBar(title:Text(page==0?'Moliya':names[page],style:const TextStyle(fontSize:25,fontWeight:FontWeight.w700)),actions:[if(page==0) IconButton(onPressed:()=>editTx(c),icon:const Icon(Icons.add_circle_outline))]),
- floatingActionButton:page==0?FloatingActionButton(onPressed:()=>editTx(c),backgroundColor:seed,foregroundColor:Colors.white,shape:const CircleBorder(),child:const Icon(Icons.add)):null,body:SafeArea(child:AnimatedSwitcher(duration:const Duration(milliseconds:280),transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(0,.025),end:Offset.zero).animate(animation),child:child)),child:ListView(key:ValueKey(page),padding:const EdgeInsets.all(16),children:content(c)))),
- bottomNavigationBar:SafeArea(top:false,child:Container(margin:const EdgeInsets.fromLTRB(12,0,12,8),padding:const EdgeInsets.symmetric(vertical:8),decoration:BoxDecoration(color:surface,borderRadius:BorderRadius.circular(26)),child:Row(children:List.generate(5,(i)=>Expanded(child:InkWell(borderRadius:BorderRadius.circular(20),onTap:()=>setState(()=>page=i),child:Column(mainAxisSize:MainAxisSize.min,children:[AnimatedContainer(duration:const Duration(milliseconds:220),curve:Curves.easeOutCubic,padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),decoration:BoxDecoration(color:page==i?seed.withAlpha(42):Colors.transparent,borderRadius:BorderRadius.circular(18)),child:Icon(icons[i],color:page==i?seed:null)),const SizedBox(height:3),Text(['Asosiy','Tarix','Statistika','Maqsad','Sozlama'][i],style:TextStyle(fontSize:10,fontWeight:page==i?FontWeight.w600:FontWeight.w400))]))))))),
+ appBar:AppBar(toolbarHeight:72,title:page==0?GestureDetector(onTap:()=>choosePeriod(c),child:pill(Row(mainAxisSize:MainAxisSize.min,children:[Text(['Bugun','Hafta','Oy','Yil'][period],style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600)),const SizedBox(width:8),const Icon(Icons.keyboard_arrow_down,size:20)]))):Text(names[page],style:const TextStyle(fontSize:24,fontWeight:FontWeight.w700)),actions:[if(page==0)...[roundAction(Icons.calendar_today_outlined,()=>setState(()=>page=1)),roundAction(Icons.settings_outlined,()=>setState(()=>page=4)),const SizedBox(width:12)]]),
+ body:SafeArea(child:AnimatedSwitcher(duration:const Duration(milliseconds:280),transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(0,.025),end:Offset.zero).animate(animation),child:child)),child:ListView(key:ValueKey(page),padding:const EdgeInsets.all(16),children:content(c)))),
+ bottomNavigationBar:SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(16,8,16,12),child:Row(children:[
+ Expanded(child:Container(height:64,padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:surface,borderRadius:BorderRadius.circular(40),border:Border.all(color:Colors.grey.withAlpha(45))),child:Row(children:List.generate(5,(i)=>Expanded(child:Tooltip(message:names[i],child:InkWell(borderRadius:BorderRadius.circular(40),onTap:()=>setState(()=>page=i),child:AnimatedContainer(duration:const Duration(milliseconds:220),decoration:BoxDecoration(color:page==i?Colors.grey.withAlpha(48):Colors.transparent,borderRadius:BorderRadius.circular(40)),child:Icon(icons[i],size:23,color:page==i?seed:Colors.grey)))))))),
+ const SizedBox(width:14),Material(color:seed,shape:const CircleBorder(),elevation:4,shadowColor:seed.withAlpha(80),child:InkWell(customBorder:const CircleBorder(),onTap:()=>editTx(c),child:const SizedBox(width:66,height:66,child:Icon(Icons.add,size:34,color:Colors.white))))
+ ]))),
+
  )));
  }
+ Widget pill(Widget child)=>Container(padding:const EdgeInsets.symmetric(horizontal:16,vertical:12),decoration:BoxDecoration(color:Colors.grey.withAlpha(12),borderRadius:BorderRadius.circular(40),border:Border.all(color:Colors.grey.withAlpha(55))),child:child);
+ Widget roundAction(IconData icon,VoidCallback tap)=>Padding(padding:const EdgeInsets.only(left:8),child:InkWell(customBorder:const CircleBorder(),onTap:tap,child:Container(width:48,height:48,decoration:BoxDecoration(shape:BoxShape.circle,color:Colors.grey.withAlpha(12),border:Border.all(color:Colors.grey.withAlpha(55))),child:Icon(icon,size:23))));
+ Future<void> choosePeriod(BuildContext c)async{final v=await showModalBottomSheet<int>(context:c,builder:(d)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:List.generate(4,(i)=>ListTile(title:Text(['Bugun','Hafta','Oy','Yil'][i]),trailing:period==i?const Icon(Icons.check):null,onTap:()=>Navigator.pop(d,i))))));if(v!=null)setState(()=>period=v);}
+ bool showIncome=false;
+ Widget sign(bool positive,{double size=30})=>Container(width:size,height:size,decoration:BoxDecoration(color:positive?green:red,shape:BoxShape.circle),child:Icon(positive?Icons.add:Icons.remove,color:Colors.white,size:size*.65));
  Widget panel(Widget child)=>Card(elevation:0,margin:const EdgeInsets.only(bottom:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(22)),child:Padding(padding:const EdgeInsets.all(18),child:child));
  Widget heading(String s)=>Padding(padding:const EdgeInsets.only(bottom:12,top:6),child:Text(s,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w600)));
  Widget tabs()=>Padding(padding:const EdgeInsets.only(bottom:16),child:Wrap(spacing:6,children:List.generate(4,(i)=>ChoiceChip(label:Text(['Bugun','Hafta','Oy','Yil'][i]),selected:period==i,onSelected:(_)=>setState(()=>period=i)))));
@@ -57,24 +66,19 @@ class _MoliyaState extends State<Moliya>{
  List<Widget> content(BuildContext c){
  final a=filtered,inc=sum(a,'in'),out=sum(a,'out');
  if(page==0)return [
- Center(child:Column(children:[
- const SizedBox(height:20),const Text('Umumiy balans',style:TextStyle(fontSize:12)),
- const SizedBox(height:8),
- TweenAnimationBuilder<double>(tween:Tween<double>(end:(sum(tx,'in')-sum(tx,'out')).toDouble()),duration:const Duration(milliseconds:450),builder:(_,v,__)=>Text(money(v.round()),textAlign:TextAlign.center,style:const TextStyle(fontSize:32,fontWeight:FontWeight.w700))),
- const SizedBox(height:10),
- Wrap(spacing:12,children:[Chip(avatar:Icon(Icons.arrow_downward,color:green,size:16),label:Text(money(inc))),Chip(avatar:Icon(Icons.arrow_upward,color:red,size:16),label:Text(money(out)))]),
- const SizedBox(height:20),
- ])),
- tabs(),
- SizedBox(height:100,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(7,(i){
- final d=day(DateTime.now().subtract(Duration(days:6-i)));
- final total=sum(tx.where((t)=>t['date']==d).toList(),'out');
- final max=List.generate(7,(j)=>sum(tx.where((t)=>t['date']==day(DateTime.now().subtract(Duration(days:j)))).toList(),'out')).fold<num>(1,(a,b)=>a>b?a:b);
- return Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:Column(mainAxisAlignment:MainAxisAlignment.end,children:[AnimatedContainer(duration:const Duration(milliseconds:400),height:(8+65*total/max).toDouble(),decoration:BoxDecoration(color:total==0?Colors.grey.withAlpha(35):red,borderRadius:BorderRadius.circular(7))),const SizedBox(height:5),Text(d.substring(8),style:const TextStyle(fontSize:10))])));
+ const SizedBox(height:12),
+ Center(child:Row(mainAxisSize:MainAxisSize.min,children:[sign(sum(tx,'in')-sum(tx,'out')>=0,size:32),const SizedBox(width:10),Flexible(child:TweenAnimationBuilder<double>(tween:Tween<double>(end:(sum(tx,'in')-sum(tx,'out')).abs().toDouble()),duration:const Duration(milliseconds:450),builder:(_,v,__)=>Text(NumberFormat.decimalPattern('en_US').format(v.round()).replaceAll(',', ' '),style:const TextStyle(fontSize:48,fontWeight:FontWeight.w700,letterSpacing:-2),maxLines:1,overflow:TextOverflow.ellipsis))),const SizedBox(width:8),const Text('so‘m',style:TextStyle(fontSize:20,color:Colors.grey))])),
+ const SizedBox(height:12),
+ Center(child:pill(Row(mainAxisSize:MainAxisSize.min,children:List.generate(2,(i)=>GestureDetector(onTap:()=>setState(()=>showIncome=i==1),child:AnimatedContainer(duration:const Duration(milliseconds:200),padding:const EdgeInsets.symmetric(horizontal:12,vertical:7),decoration:BoxDecoration(color:showIncome==(i==1)?Colors.grey.withAlpha(40):Colors.transparent,borderRadius:BorderRadius.circular(30)),child:Row(children:[sign(i==1,size:22),const SizedBox(width:7),Text(NumberFormat.decimalPattern('en_US').format(i==1?inc:out).replaceAll(',', ' '),style:const TextStyle(fontWeight:FontWeight.w600))]))))))),
+ const SizedBox(height:36),
+ SizedBox(height:150,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(5,(i){
+ final now=DateTime.now();final today=DateTime(now.year,now.month,now.day);final start=[today,today.subtract(Duration(days:today.weekday-1)),DateTime(now.year,now.month),DateTime(now.year)][period];final days=today.difference(start).inDays+1;
+ final values=List.generate(5,(k)=>sum(a.where((t){final d=DateTime.parse(t['date']).difference(start).inDays;return (d*5~/days).clamp(0,4)==k;}).toList(),showIncome?'in':'out'));
+ final max=values.fold<num>(1,(x,y)=>x>y?x:y);
+ return Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:AnimatedContainer(duration:const Duration(milliseconds:350),curve:Curves.easeOutCubic,height:values.every((v)=>v==0)?[85.0,125.0,48.0,90.0,45.0][i]:12+118*(values[i]/max),decoration:BoxDecoration(color:values[i]==0?Colors.grey.withAlpha(24):(showIncome?green:red),borderRadius:BorderRadius.circular(17)))));
  }))),
- const SizedBox(height:24),heading('So‘nggi operatsiyalar'),
- ...entries(c,tx.reversed.take(5).toList()),
- FilledButton.icon(onPressed:()=>editTx(c),icon:const Icon(Icons.add),label:const Text('Operatsiya qo‘shish'))
+ const SizedBox(height:36),
+ if(a.isEmpty)Center(child:Column(children:[Container(width:68,height:68,decoration:BoxDecoration(shape:BoxShape.circle,color:Colors.grey.withAlpha(35)),child:const Center(child:Text('📅',style:TextStyle(fontSize:32)))),const SizedBox(height:14),const Text('Bu davrda operatsiya yo‘q',style:TextStyle(color:Colors.grey,fontSize:15,fontWeight:FontWeight.w600)),const SizedBox(height:8),TextButton(onPressed:()=>setState(()=>page=1),child:const Text('Tarixni ko‘rish'))]))else ...entries(c,a),
  ];
  if(page==1)return [panel(Column(children:[Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[IconButton(onPressed:()=>setState(()=>month=DateTime(month.year,month.month-1)),icon:const Icon(Icons.chevron_left)),Text('${month.year} / ${month.month}'),IconButton(onPressed:()=>setState(()=>month=DateTime(month.year,month.month+1)),icon:const Icon(Icons.chevron_right))]),GridView.count(crossAxisCount:7,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),children:[...['Du','Se','Ch','Pa','Ju','Sh','Ya'].map((x)=>Center(child:Text(x))),...List.generate(DateTime(month.year,month.month,1).weekday-1,(_)=>const SizedBox()),...List.generate(DateTime(month.year,month.month+1,0).day,(i){final d=day(DateTime(month.year,month.month,i+1));return InkWell(onTap:()=>setState(()=>selected=d),child:Container(decoration:BoxDecoration(color:selected==d?green:null,borderRadius:BorderRadius.circular(12)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text('${i+1}'),if(tx.any((t)=>t['date']==d))const Icon(Icons.circle,size:5)])));})])])),if(selected!=null)...[heading(selected!),...entries(c,tx.where((t)=>t['date']==selected).toList())],heading('Barcha operatsiyalar'),...entries(c,tx)];
  if(page==2){final cats=<String,num>{};for(final t in a.where((t)=>t['type']=='out')){final k=t['cat'] as String;cats[k]=(cats[k]??0)+(t['amount'] as num);}return [tabs(),Row(children:[metric('Daromad',inc,green),const SizedBox(width:8),metric('Xarajat',out,red)]),panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading('Sof natija'),Text(money(inc-out)),const SizedBox(height:12),LinearProgressIndicator(value:inc+out==0?0:(inc/(inc+out)).toDouble(),color:green,backgroundColor:red)])),heading('Xarajat toifalari'),if(cats.isEmpty)panel(const Text('Xarajatlar yo‘q')),...cats.entries.map((e)=>panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${emoji(e.key)}  ${e.key}'),Text(money(e.value)),const SizedBox(height:8),LinearProgressIndicator(value:(e.value/out).toDouble(),color:red)])))];}
