@@ -78,22 +78,34 @@ class _MoliyaState extends State<Moliya>{
  Widget heading(String s)=>Padding(padding:const EdgeInsets.only(bottom:12,top:6),child:Text(s,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w600)));
  Widget tabs()=>Padding(padding:const EdgeInsets.only(bottom:16),child:Wrap(spacing:6,children:List.generate(4,(i)=>ChoiceChip(label:Text(['Bugun','Hafta','Oy','Yil'][i]),selected:period==i,onSelected:(_)=>setState(()=>period=i)))));
  Widget metric(String label,num n,Color color)=>Expanded(child:panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(label),const SizedBox(height:8),Text(money(n),style:TextStyle(color:color,fontSize:16,fontWeight:FontWeight.w600))])));
+ Widget categoryBars(BuildContext c,List<Map<String,dynamic>> a){
+ final type=showIncome?'in':'out';
+ final totals=<String,num>{};
+ for(final t in a.where((t)=>t['type']==type)){
+ final k=t['cat'] as String;totals[k]=(totals[k]??0)+(t['amount'] as num);
+ }
+ for(final k in (showIncome?['Ish','Savdo','Boshqa','Pul']:['Transport','Savdo','Oziq-ovqat','Uy','Boshqa'])){totals.putIfAbsent(k,()=>0);}
+ final items=totals.entries.toList()..sort((a,b)=>b.value.compareTo(a.value));
+ final max=items.fold<num>(1,(v,e)=>math.max(v,e.value));
+ String short(num n)=>n>=1000000?'${(n/1000000).toStringAsFixed(n%1000000==0?0:1)}m':n>=1000?'${(n/1000).toStringAsFixed(n%1000==0?0:1)}k':n.toString();
+ return SizedBox(height:190,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:items.length,separatorBuilder:(_,__)=>const SizedBox(width:10),itemBuilder:(context,i){
+ final e=items[i];final active=e.value>0;
+ return Align(alignment:Alignment.bottomCenter,child:AnimatedContainer(duration:const Duration(milliseconds:350),curve:Curves.easeOutCubic,width:82,height:54+136*(e.value/max),padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:active?(showIncome?green:red):Colors.grey.withAlpha(35),borderRadius:BorderRadius.circular(20)),child:Column(mainAxisAlignment:MainAxisAlignment.end,children:[
+ Image.asset('assets/emoji/${suggestionAsset(e.key)}.png',width:23,height:23,errorBuilder:(_,__,___)=>Text(emoji(e.key),style:const TextStyle(fontSize:19))),
+ Text(short(e.value),style:TextStyle(fontSize:13,fontWeight:FontWeight.w800,color:active?Colors.white:Colors.grey),maxLines:1,overflow:TextOverflow.ellipsis)
+ ])));
+ }));
+ }
  List<Widget> content(BuildContext c){
  final a=filtered,inc=sum(a,'in'),out=sum(a,'out');
  if(page==0)return [
  const SizedBox(height:12),
- Center(child:Row(mainAxisSize:MainAxisSize.min,children:[sign(sum(tx,'in')-sum(tx,'out')>=0,size:32),const SizedBox(width:10),Flexible(child:TweenAnimationBuilder<double>(tween:Tween<double>(end:(sum(tx,'in')-sum(tx,'out')).abs().toDouble()),duration:const Duration(milliseconds:450),builder:(_,v,__)=>Text(NumberFormat.decimalPattern('en_US').format(v.round()).replaceAll(',', ' '),style:const TextStyle(fontSize:54,fontWeight:FontWeight.w900,letterSpacing:-2),maxLines:1,overflow:TextOverflow.ellipsis))),const SizedBox(width:8),const Text('so‘m',style:TextStyle(fontSize:20,color:Colors.grey))])),
+ Center(child:Row(mainAxisSize:MainAxisSize.min,children:[sign(sum(tx,'in')-sum(tx,'out')>=0,size:32),const SizedBox(width:10),Flexible(child:TweenAnimationBuilder<double>(tween:Tween<double>(end:(sum(tx,'in')-sum(tx,'out')).abs().toDouble()),duration:const Duration(milliseconds:450),builder:(_,v,__)=>Text(NumberFormat.decimalPattern('en_US').format(v.round()).replaceAll(',', ' '),style:const TextStyle(fontSize:60,fontWeight:FontWeight.w900,letterSpacing:-2),maxLines:1,overflow:TextOverflow.ellipsis))),const SizedBox(width:8),const Text('so‘m',style:TextStyle(fontSize:20,color:Colors.grey))])),
  const SizedBox(height:12),
  Center(child:pill(Row(mainAxisSize:MainAxisSize.min,children:List.generate(2,(i)=>GestureDetector(onTap:()=>setState(()=>showIncome=i==1),child:AnimatedContainer(duration:const Duration(milliseconds:200),padding:const EdgeInsets.symmetric(horizontal:12,vertical:7),decoration:BoxDecoration(color:showIncome==(i==1)?Colors.grey.withAlpha(40):Colors.transparent,borderRadius:BorderRadius.circular(30)),child:Row(children:[sign(i==1,size:22),const SizedBox(width:7),Text(NumberFormat.decimalPattern('en_US').format(i==1?inc:out).replaceAll(',', ' '),style:const TextStyle(fontWeight:FontWeight.w600))]))))))),
  const SizedBox(height:36),
  if(a.isEmpty) const _MoliyaWave() else
- SizedBox(height:150,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(5,(i){
- final now=DateTime.now();final today=DateTime(now.year,now.month,now.day);final start=[today,today.subtract(Duration(days:today.weekday-1)),DateTime(now.year,now.month),DateTime(now.year)][period];final days=today.difference(start).inDays+1;
- final values=List.generate(5,(k)=>sum(a.where((t){final d=DateTime.parse(t['date']).difference(start).inDays;return (d*5~/days).clamp(0,4)==k;}).toList(),showIncome?'in':'out'));
- final allValues=[for(final type in ['in','out']) for(int k=0;k<5;k++) sum(a.where((t){final d=DateTime.parse(t['date']).difference(start).inDays;return (d*5~/days).clamp(0,4)==k;}).toList(),type)];
- final max=allValues.fold<num>(1,(x,y)=>x>y?x:y);
- return Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:AnimatedContainer(duration:const Duration(milliseconds:350),curve:Curves.easeOutCubic,height:allValues.every((v)=>v==0)?[85.0,125.0,48.0,90.0,45.0][i]:12+118*(values[i]/max),decoration:BoxDecoration(color:values[i]==0?Colors.grey.withAlpha(24):(showIncome?green:red),borderRadius:BorderRadius.circular(17)))));
- }))),
+ categoryBars(c,a),
  const SizedBox(height:36),
  if(a.isEmpty)Center(child:Column(children:[Container(width:68,height:68,decoration:BoxDecoration(shape:BoxShape.circle,color:Colors.grey.withAlpha(35)),child:const Center(child:Text('📅',style:TextStyle(fontSize:32)))),const SizedBox(height:14),const Text('Bu davrda operatsiya yo‘q',style:TextStyle(color:Colors.grey,fontSize:15,fontWeight:FontWeight.w600)),const SizedBox(height:8),TextButton(onPressed:()=>setState(()=>page=1),child:const Text('Tarixni ko‘rish'))]))else ...entries(c,a),
  ];
