@@ -21,6 +21,8 @@ class Moliya extends StatefulWidget {
 class _MoliyaState extends State<Moliya>{
  List<Map<String,dynamic>> tx=[], goals=[];
  int page=0, period=0, theme=0;
+ late bool welcomeDone;
+ int introIndex=0;
  DateTime month=DateTime.now(); String? selected;
  final names=['Bosh sahifa','Tarix','Statistika','Maqsadlar','Sozlamalar'];
  final icons=[Icons.home_outlined,Icons.receipt_long_outlined,Icons.bar_chart_rounded,Icons.flag_outlined,Icons.settings_outlined];
@@ -30,7 +32,7 @@ class _MoliyaState extends State<Moliya>{
  String grouped(String v)=>digits(v).replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),(_)=>' ');
  int? parseAmount(String v)=>int.tryParse(digits(v));
  String money(num n)=>'${NumberFormat.decimalPattern('en_US').format(n).replaceAll(',', ' ')} so‘m';
- @override void initState(){super.initState();try{
+ @override void initState(){super.initState();welcomeDone=widget.prefs.getBool('welcomeDone')??(widget.prefs.getString('data')!=null);try{
  final raw=widget.prefs.getString('data');
  if(raw!=null){final d=jsonDecode(raw);tx=List<Map<String,dynamic>>.from(d['tx']);goals=List<Map<String,dynamic>>.from(d['goals']);theme=d['theme']??0;order=List<int>.from(d['order']??[0,1,2,3,4]);hidden=List<int>.from(d['hidden']??[]);}
  else {goals=[];}
@@ -50,7 +52,7 @@ class _MoliyaState extends State<Moliya>{
  final bg=theme==2?const Color(0xff101c2a):dark?const Color(0xff101012):const Color(0xfff5f6f8);
  final surface=theme==2?const Color(0xff1b2b3c):dark?const Color(0xff1c1c1f):Colors.white;
  final base=ThemeData(useMaterial3:true,scaffoldBackgroundColor:bg,cardColor:surface,colorScheme:ColorScheme.fromSeed(seedColor:seed,brightness:dark?Brightness.dark:Brightness.light).copyWith(surface:surface,primary:seed,onPrimary:Colors.white,onSurface:dark?const Color(0xfff5f5f5):const Color(0xff18181a),surfaceContainerLow:surface,surfaceContainerHigh:surface),appBarTheme:AppBarTheme(backgroundColor:bg,scrolledUnderElevation:0),filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(minimumSize:const Size(0,52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)))));
- return MaterialApp(debugShowCheckedModeBanner:false,title:'Moliya',theme:base.copyWith(textTheme:GoogleFonts.poppinsTextTheme(base.textTheme)),themeAnimationDuration:const Duration(milliseconds:300),home:Builder(builder:(c)=>Stack(children:[Scaffold(
+ return MaterialApp(debugShowCheckedModeBanner:false,title:'Moliya',theme:base.copyWith(textTheme:GoogleFonts.poppinsTextTheme(base.textTheme)),themeAnimationDuration:const Duration(milliseconds:300),home:Builder(builder:(c)=>welcomeDone?Stack(children:[Scaffold(
  appBar:AppBar(toolbarHeight:72,title:(page==0||page==2)?GestureDetector(onTap:()=>choosePeriod(c),child:pill(Row(mainAxisSize:MainAxisSize.min,children:[Text(['Bugun','Hafta','Oy','Yil'][period],style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600)),const SizedBox(width:8),const Icon(Icons.keyboard_arrow_down,size:20)]))):Text(names[page],style:const TextStyle(fontSize:24,fontWeight:FontWeight.w700)),leading:(page==4||page==1)?IconButton(icon:const Icon(Icons.arrow_back),onPressed:()=>setState(()=>page=0)):null,actions:[if(page==2)...[roundAction(Icons.calendar_today_outlined,()=>setState(()=>page=1)),roundAction(Icons.settings_outlined,()=>configureAnalysis(c)),const SizedBox(width:12)],if(page==0)...[roundAction(Icons.calendar_today_outlined,()=>setState(()=>page=1)),roundAction(Icons.settings_outlined,()=>setState(()=>page=4)),const SizedBox(width:12)]]),
  body:SafeArea(child:AnimatedSwitcher(duration:const Duration(milliseconds:280),transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(0,.025),end:Offset.zero).animate(animation),child:child)),child:ListView(key:ValueKey(page),padding:const EdgeInsets.all(16),children:content(c)))),
  bottomNavigationBar:SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(16,8,16,12),child:Row(children:[
@@ -64,7 +66,41 @@ class _MoliyaState extends State<Moliya>{
  for(final item in [('Daromad qo‘shish','in',Icons.add_circle_outline,green),('Xarajat qo‘shish','out',Icons.remove_circle_outline,red)]) Padding(padding:const EdgeInsets.only(bottom:10),child:Material(color:surface,borderRadius:BorderRadius.circular(22),child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:18,vertical:6),leading:Icon(item.$3,color:item.$4,size:28),title:Text(item.$1,style:TextStyle(color:item.$4,fontWeight:FontWeight.w600)),trailing:const Icon(Icons.chevron_right),onTap:()async{setState(()=>addOpen=false);await Future<void>.delayed(const Duration(milliseconds:260));if(c.mounted)await editTx(c,null,item.$2);})))
  ]))))),
  Positioned(right:16,bottom:MediaQuery.of(c).padding.bottom+12,child:Material(color:seed,shape:const CircleBorder(),elevation:4,shadowColor:seed.withAlpha(80),child:InkWell(customBorder:const CircleBorder(),onTap:()=>setState(()=>addOpen=!addOpen),child:SizedBox(width:66,height:66,child:AnimatedRotation(turns:addOpen ? 0.125 : 0.0,duration:const Duration(milliseconds:260),curve:Curves.easeInOutCubic,child:const Icon(Icons.add,size:34,color:Colors.white))))))
- ])));
+ ]):welcome(c)));
+ }
+ void finishWelcome(){setState(()=>welcomeDone=true);widget.prefs.setBool('welcomeDone',true);}
+ Future<void> loginSheet(BuildContext c)async{
+ await showModalBottomSheet<void>(context:c,showDragHandle:true,builder:(d)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Row(children:[const Expanded(child:Text('Kirish',style:TextStyle(fontSize:25,fontWeight:FontWeight.w800))),IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
+ const SizedBox(height:12),const Text('Google orqali hisobga kirish va qurilmalararo sinxronlash hali sozlanmoqda.',style:TextStyle(color:Colors.grey)),
+ const SizedBox(height:20),const OutlinedButton(onPressed:null,child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[Text('G',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800)),SizedBox(width:12),Text('Google bilan davom etish')])),
+ const SizedBox(height:12),Center(child:TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Hisobsiz davom etish')))
+ ]))));
+ }
+ Widget welcome(BuildContext c){
+ final fg=Theme.of(c).colorScheme.onSurface;
+ final titles=['Pulingizni boshqaring','Xarajatlaringizni kuzating','Maqsadlaringizga erishing'];
+ final subtitles=['Daromad va xarajatlaringiz bir joyda.','Pul qayerga ketayotganini tushunarli grafiklarda ko‘ring.','Jamg‘armalaringizni rejalashtiring va kuzating.'];
+ return Scaffold(body:SafeArea(child:Padding(padding:const EdgeInsets.all(24),child:Column(children:[
+ Row(children:[if(introIndex>0)IconButton(onPressed:()=>setState(()=>introIndex--),icon:const Icon(Icons.arrow_back)),const Spacer(),const Text('🇺🇿  UZ',style:TextStyle(fontWeight:FontWeight.w600))]),
+ Expanded(child:Center(child:SingleChildScrollView(child:AnimatedSwitcher(duration:const Duration(milliseconds:300),child:Column(key:ValueKey(introIndex),children:[
+ Text('Moliya.',style:TextStyle(fontSize:48,fontWeight:FontWeight.w900,letterSpacing:-2,color:fg)),
+ const SizedBox(height:24),
+ Container(width:double.infinity,padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:Theme.of(c).cardColor,borderRadius:BorderRadius.circular(24),border:Border.all(color:Colors.grey.withAlpha(40))),child:Column(children:[
+ const Text('Namuna',style:TextStyle(color:Colors.grey,fontSize:11)),
+ const Text('1 200 000',style:TextStyle(fontSize:36,fontWeight:FontWeight.w900)),
+ const Text('so‘m',style:TextStyle(color:Colors.grey)),
+ const SizedBox(height:16),
+ if(introIndex==2)...[const Text('💻  Noutbuk'),const SizedBox(height:12),LinearProgressIndicator(value:.65,color:green,borderRadius:BorderRadius.circular(10))]
+ else Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(4,(i)=>Container(width:46,height:[76.0,52.0,95.0,40.0][i],decoration:BoxDecoration(color:[red,green,Colors.blueGrey,Colors.orange][i].withAlpha(150),borderRadius:BorderRadius.circular(12)),alignment:Alignment.bottomCenter,padding:const EdgeInsets.all(6),child:Text(['🛒','💼','🚕','🏠'][i]))))
+ ])),
+ const SizedBox(height:24),Text(titles[introIndex],textAlign:TextAlign.center,style:const TextStyle(fontSize:23,fontWeight:FontWeight.w800)),const SizedBox(height:8),Text(subtitles[introIndex],textAlign:TextAlign.center,style:const TextStyle(color:Colors.grey))
+ ]))))),
+ Row(mainAxisAlignment:MainAxisAlignment.center,children:List.generate(3,(i)=>AnimatedContainer(duration:const Duration(milliseconds:200),margin:const EdgeInsets.all(3),width:i==introIndex?22:6,height:6,decoration:BoxDecoration(color:i==introIndex?red:Colors.grey.withAlpha(90),borderRadius:BorderRadius.circular(8))))),
+ const SizedBox(height:16),SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:fg,foregroundColor:Theme.of(c).scaffoldBackgroundColor),onPressed:()=>introIndex==2?finishWelcome():setState(()=>introIndex++),child:Text(introIndex==0?'Boshlaymiz →':introIndex==2?'Moliya’ni ochish':'Davom etish →',style:const TextStyle(fontWeight:FontWeight.w700)))),
+ Row(mainAxisAlignment:MainAxisAlignment.center,children:[const Text('Hisobingiz bormi?',style:TextStyle(color:Colors.grey,fontSize:12)),TextButton(onPressed:()=>loginSheet(c),child:const Text('Kirish'))]),
+ TextButton(onPressed:finishWelcome,child:const Text('Hozircha o‘tkazib yuborish',style:TextStyle(color:Colors.grey,fontSize:12)))
+ ]))));
  }
  Widget pill(Widget child)=>Container(padding:const EdgeInsets.symmetric(horizontal:16,vertical:12),decoration:BoxDecoration(color:Colors.grey.withAlpha(12),borderRadius:BorderRadius.circular(40),border:Border.all(color:Colors.grey.withAlpha(55))),child:child);
  Widget roundAction(IconData icon,VoidCallback tap)=>Padding(padding:const EdgeInsets.only(left:8),child:InkWell(customBorder:const CircleBorder(),onTap:tap,child:Container(width:48,height:48,decoration:BoxDecoration(shape:BoxShape.circle,color:Colors.grey.withAlpha(12),border:Border.all(color:Colors.grey.withAlpha(55))),child:Icon(icon,size:23))));
@@ -112,7 +148,7 @@ class _MoliyaState extends State<Moliya>{
  if(page==1)return [panel(Column(children:[Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[IconButton(onPressed:()=>setState(()=>month=DateTime(month.year,month.month-1)),icon:const Icon(Icons.chevron_left)),Text('${month.year} / ${month.month}'),IconButton(onPressed:()=>setState(()=>month=DateTime(month.year,month.month+1)),icon:const Icon(Icons.chevron_right))]),GridView.count(crossAxisCount:7,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),children:[...['Du','Se','Ch','Pa','Ju','Sh','Ya'].map((x)=>Center(child:Text(x))),...List.generate(DateTime(month.year,month.month,1).weekday-1,(_)=>const SizedBox()),...List.generate(DateTime(month.year,month.month+1,0).day,(i){final d=day(DateTime(month.year,month.month,i+1));return InkWell(onTap:()=>setState(()=>selected=selected==d?null:d),child:Container(decoration:BoxDecoration(color:selected==d?green:null,borderRadius:BorderRadius.circular(12)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text('${i+1}'),if(d==day(DateTime.now()))Icon(Icons.circle,size:8,color:selected==d?Colors.white:green)])));})])])),if(selected!=null)...entries(c,tx.where((t)=>t['date']==selected).toList()) else ...[heading('Barcha operatsiyalar'),...entries(c,tx)]];
  if(page==2)return analysisContent(c);
  if(page==3)return [FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:green),onPressed:()=>newGoal(c),icon:const Icon(Icons.add),label:const Text('Yangi maqsad')),const SizedBox(height:16), ...goals.map((g)=>panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Text(g['emoji'] as String? ?? emoji(g['name']),style:const TextStyle(fontSize:28)),const SizedBox(width:10),Expanded(child:Text(g['name'])),IconButton(onPressed:()async{if(await confirm(c))change(()=>goals.remove(g));},icon:Icon(Icons.delete_outline,size:19,color:red))]),Text(money(g['saved']),style:TextStyle(fontSize:23,color:green)),Text('Maqsad: ${money(g['target'])}'),const SizedBox(height:12),LinearProgressIndicator(value:(g['saved']/g['target']).clamp(0.0,1.0).toDouble(),color:green,backgroundColor:Colors.grey.withAlpha(40),borderRadius:BorderRadius.circular(8)),const SizedBox(height:14),pill(Text('Qoldi: ${money((g['target']-g['saved']).clamp(0,g['target']))}',style:const TextStyle(fontSize:12))),Row(children:[Expanded(child:TextButton(style:TextButton.styleFrom(foregroundColor:green),onPressed:()=>goalAmount(c,g,1),child:const Text('+ Qo‘shish'))),Expanded(child:TextButton(onPressed:()=>goalAmount(c,g,-1),child:const Text('− Ayirish')))])])))];
- return [heading('Ko‘rinish'),panel(Row(children:[Container(width:48,height:48,decoration:BoxDecoration(color:Colors.grey.withAlpha(25),shape:BoxShape.circle),child:const Center(child:Text('🌗',style:TextStyle(fontSize:25)))),const SizedBox(width:14),const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Tungi rejim',style:TextStyle(fontSize:16,fontWeight:FontWeight.w600)),Text('Kechqurun ko‘zga yengil',style:TextStyle(fontSize:12,color:Colors.grey))])),Switch(value:theme!=1,onChanged:(v)=>change(()=>theme=v?0:1),activeThumbColor:Colors.black,activeTrackColor:Colors.white)])),heading('🗂️ Ma’lumotlar'),panel(Column(children:[const Text('Ma’lumotlar qurilmada saqlanadi.'),TextButton(onPressed:()async{if(await confirm(c))change(()=>tx.clear());},child:Text('Tarixni tozalash',style:TextStyle(color:red)))]))];
+ return [heading('Hisob'),ListTile(leading:const Icon(Icons.cloud_outlined),title:const Text('Kirish'),subtitle:const Text('Qurilmalararo sinxronlash'),trailing:const Icon(Icons.chevron_right),onTap:()=>loginSheet(c)),heading('Ko‘rinish'),panel(Row(children:[Container(width:48,height:48,decoration:BoxDecoration(color:Colors.grey.withAlpha(25),shape:BoxShape.circle),child:const Center(child:Text('🌗',style:TextStyle(fontSize:25)))),const SizedBox(width:14),const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Tungi rejim',style:TextStyle(fontSize:16,fontWeight:FontWeight.w600)),Text('Kechqurun ko‘zga yengil',style:TextStyle(fontSize:12,color:Colors.grey))])),Switch(value:theme!=1,onChanged:(v)=>change(()=>theme=v?0:1),activeThumbColor:Colors.black,activeTrackColor:Colors.white)])),heading('🗂️ Ma’lumotlar'),panel(Column(children:[const Text('Ma’lumotlar qurilmada saqlanadi.'),TextButton(onPressed:()async{if(await confirm(c))change(()=>tx.clear());},child:Text('Tarixni tozalash',style:TextStyle(color:red)))]))];
  }
 
  Future<void> configureAnalysis(BuildContext c)async{
