@@ -17,11 +17,14 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.35.7'
       - name: Generate Android platform
         run: |
           flutter create --platforms=android --org uz.moliya --project-name moliya app_build
           cp pubspec.yaml app_build/pubspec.yaml
           cp lib/main.dart app_build/lib/main.dart
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' app_build/android/app/src/main/AndroidManifest.xml
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' app_build/android/app/build.gradle.kts
           rm -f app_build/test/widget_test.dart
           sed -i 's/android:label="moliya"/android:label="Moliya"/' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/android/app/src/main/res/drawable
