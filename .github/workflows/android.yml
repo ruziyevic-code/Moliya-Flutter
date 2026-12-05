@@ -99,7 +99,7 @@ jobs:
         env:
           MOLIYA_KEYSTORE_PASSWORD: ${{ secrets.MOLIYA_KEYSTORE_PASSWORD }}
         working-directory: app_build
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --split-per-abi --build-number=${{ github.run_number }}
       - name: Verify APK archive and signature
         working-directory: app_build
         run: |
@@ -114,6 +114,21 @@ jobs:
           name: Moliya-Release-arm64
           path: app_build/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           compression-level: 0
+          if-no-files-found: error
+      - name: Build Play Store bundle
+        env:
+          MOLIYA_KEYSTORE_PASSWORD: ${{ secrets.MOLIYA_KEYSTORE_PASSWORD }}
+        working-directory: app_build
+        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+      - name: Verify bundle
+        working-directory: app_build
+        run: |
+          unzip -t build/app/outputs/bundle/release/app-release.aab
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moliya-Play-AAB
+          path: app_build/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
       - name: Remove temporary signing material
         if: always()
