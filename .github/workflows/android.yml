@@ -43,7 +43,7 @@ jobs:
           EOF
           sed -i 's|@mipmap/ic_launcher|@drawable/moliya_icon|' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/assets/fonts
-          for weight in Regular Medium SemiBold Bold; do
+          for weight in Regular Medium SemiBold Bold ExtraBold Black; do
             curl --fail --location --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$weight.ttf" -o "app_build/assets/fonts/Poppins-$weight.ttf"
           done
           curl --fail --location "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/OFL.txt" -o app_build/assets/fonts/OFL.txt
