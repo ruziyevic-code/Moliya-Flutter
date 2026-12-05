@@ -65,7 +65,39 @@ jobs:
       - name: Analyze
         working-directory: app_build
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Configure release signing
+        env:
+          MOLIYA_KEYSTORE_BASE64: ${{ secrets.MOLIYA_KEYSTORE_BASE64 }}
+          MOLIYA_KEYSTORE_PASSWORD: ${{ secrets.MOLIYA_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$MOLIYA_KEYSTORE_BASE64"
+          test -n "$MOLIYA_KEYSTORE_PASSWORD"
+          printf '%s' "$MOLIYA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/moliya.p12"
+          keytool -exportcert -alias moliya -keystore "$RUNNER_TEMP/moliya.p12" -storetype PKCS12 -storepass:env MOLIYA_KEYSTORE_PASSWORD > "$RUNNER_TEMP/moliya.der"
+          test "$(sha1sum "$RUNNER_TEMP/moliya.der" | cut -d' ' -f1)" = b80633f03c917d1db470ddc2edab3fd498319e40
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app_build/android/app/build.gradle.kts')
+          s = p.read_text()
+          assert 'signingConfig = signingConfigs.getByName("debug")' in s
+          s = s.replace('    buildTypes {', '''    signingConfigs {
+                  create("release") {
+                      storeFile = file(System.getenv("RUNNER_TEMP") + "/moliya.p12")
+                      storeType = "PKCS12"
+                      storePassword = System.getenv("MOLIYA_KEYSTORE_PASSWORD")
+                      keyAlias = "moliya"
+                      keyPassword = System.getenv("MOLIYA_KEYSTORE_PASSWORD")
+                  }
+              }
+              buildTypes {''')
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
+          p.write_text(s)
+          PY
       - name: Build APK
+        env:
+          MOLIYA_KEYSTORE_PASSWORD: ${{ secrets.MOLIYA_KEYSTORE_PASSWORD }}
         working-directory: app_build
         run: flutter build apk --release --split-per-abi
       - name: Verify APK archive and signature
@@ -74,7 +106,8 @@ jobs:
           APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           unzip -t "$APK" > /dev/null
           SDK_TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$SDK_TOOLS" verify --verbose --print-certs "$APK"
+          "$SDK_TOOLS" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/moliya-signature.txt"
+          grep -i "b80633f03c917d1db470ddc2edab3fd498319e40" "$RUNNER_TEMP/moliya-signature.txt"
           ls -lh "$APK"
       - uses: actions/upload-artifact@v4
         with:
@@ -82,3 +115,6 @@ jobs:
           path: app_build/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           compression-level: 0
           if-no-files-found: error
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/moliya.p12" "$RUNNER_TEMP/moliya.der"
