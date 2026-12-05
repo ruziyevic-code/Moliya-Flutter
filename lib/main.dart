@@ -1,3 +1,6 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -9,6 +12,7 @@ import 'package:intl/intl.dart';
 
 Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
+ try { await Firebase.initializeApp(options: const FirebaseOptions(apiKey:'AIzaSyA8k4pSNoAOdoA3i7xlfZOklQvvuL_MTu4',appId:'1:717523645312:android:ea4b52ec4349bbf8048765',messagingSenderId:'717523645312',projectId:'moliya-794b1')); } catch (_) {}
  final prefs=await SharedPreferences.getInstance();
  GoogleFonts.config.allowRuntimeFetching=false;
  runApp(Moliya(prefs));
@@ -111,14 +115,26 @@ class _MoliyaState extends State<Moliya>{
  ]
  ]));
  }
+ final google=GoogleSignIn(serverClientId:'717523645312-k2bha7b0sq0csmjnhbi7loi9ijojvn5d.apps.googleusercontent.com');
+ User? get account=>Firebase.apps.isEmpty?null:FirebaseAuth.instance.currentUser;
  Future<void> loginSheet(BuildContext c)async{
- await showModalBottomSheet<void>(context:c,showDragHandle:true,builder:(d)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
- Row(children:[Expanded(child:Text(tr('Kirish','Sign in','Вход'),style:const TextStyle(fontSize:25,fontWeight:FontWeight.w800))),IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
- const SizedBox(height:8),Text(tr('Hisob orqali ma’lumotlaringizni qurilmalararo sinxronlash.','Sync your data across devices with an account.','Синхронизация данных между устройствами через аккаунт.'),style:const TextStyle(color:Colors.grey)),
- const SizedBox(height:18),OutlinedButton(onPressed:()=>showDialog<void>(context:d,builder:(e)=>AlertDialog(title:Text(tr('Hali mavjud emas','Not available yet','Пока недоступно')),content:Text(tr('Google orqali kirish hali sozlanmagan.','Google sign-in is not configured yet.','Вход через Google ещё не настроен.')),actions:[TextButton(onPressed:()=>Navigator.pop(e),child:const Text('OK'))])),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[CustomPaint(size:const Size(23,23),painter:_IntroGoogle()),const SizedBox(width:12),Flexible(child:Text(tr('Google bilan davom etish','Continue with Google','Продолжить с Google'),style:const TextStyle(fontWeight:FontWeight.w600)))])),
- const SizedBox(height:8),Center(child:Text(tr('Google orqali kirish hali mavjud emas.','Google sign-in is not available yet.','Вход через Google пока недоступен.'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.grey,fontSize:11))),
- Center(child:TextButton(onPressed:(){Navigator.pop(d);if(!welcomeDone)finishWelcome();},child:Text(tr('Hisobsiz davom etish','Continue without account','Продолжить без аккаунта'))))
- ]))));}
+ bool busy=false;
+ await showModalBottomSheet<void>(context:c,showDragHandle:true,builder:(d)=>StatefulBuilder(builder:(d,local)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+ Row(children:[Expanded(child:Text(tr('Hisob','Account','Аккаунт'),style:const TextStyle(fontSize:25,fontWeight:FontWeight.w800))),IconButton(onPressed:busy?null:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
+ if(account!=null)...[
+ const Icon(Icons.account_circle,size:48),Text(account?.displayName??''),Text(account?.email??''),
+ TextButton(onPressed:busy?null:()async{try{await FirebaseAuth.instance.signOut();await google.signOut();if(mounted)setState((){});if(d.mounted)Navigator.pop(d);}catch(_){if(d.mounted)ScaffoldMessenger.of(d).showSnackBar(SnackBar(content:Text(tr('Xatolik','Error','Ошибка'))));}},child:Text(tr('Hisobdan chiqish','Sign out','Выйти')))
+ ]else...[
+ Text(tr('Google hisobingiz bilan kiring. Ma’lumotlar hozircha telefonda saqlanadi.','Sign in with Google. Data remains on this device for now.','Войдите через Google. Данные пока хранятся на устройстве.'),style:const TextStyle(color:Colors.grey)),
+ const SizedBox(height:18),OutlinedButton(onPressed:busy?null:()async{
+ local(()=>busy=true);
+ try{final user=await google.signIn();if(user==null)return;final auth=await user.authentication;await FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(accessToken:auth.accessToken,idToken:auth.idToken));if(mounted){finishWelcome();}if(d.mounted)Navigator.pop(d);}
+ catch(_){if(d.mounted)ScaffoldMessenger.of(d).showSnackBar(SnackBar(content:Text(tr('Kirish amalga oshmadi. Qayta urinib ko‘ring.','Sign-in failed. Please try again.','Не удалось войти. Попробуйте снова.'))));}
+ finally{if(d.mounted)local(()=>busy=false);}
+ },child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[if(busy)const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2))else CustomPaint(size:const Size(23,23),painter:_IntroGoogle()),const SizedBox(width:12),Flexible(child:Text(tr('Google bilan davom etish','Continue with Google','Продолжить с Google')))])),
+ TextButton(onPressed:busy?null:(){Navigator.pop(d);if(!welcomeDone)finishWelcome();},child:Text(tr('Hisobsiz davom etish','Continue without account','Продолжить без аккаунта')))
+ ]
+ ])))));}
  Widget welcome(BuildContext c){
  final fg=Theme.of(c).colorScheme.onSurface;
  final titles=[tr('Pulingizni boshqaring','Manage your money','Управляйте деньгами'),tr('Xarajatlaringizni tahlil qiling','Understand your spending','Анализируйте расходы'),tr('Maqsadlaringizga erishing','Reach your goals','Достигайте целей')];
