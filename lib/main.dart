@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,10 +32,10 @@ class _MoliyaState extends State<Moliya>{
  String money(num n)=>'${NumberFormat.decimalPattern('en_US').format(n).replaceAll(',', ' ')} so‘m';
  @override void initState(){super.initState();try{
  final raw=widget.prefs.getString('data');
- if(raw!=null){final d=jsonDecode(raw);tx=List<Map<String,dynamic>>.from(d['tx']);goals=List<Map<String,dynamic>>.from(d['goals']);theme=d['theme']??0;}
+ if(raw!=null){final d=jsonDecode(raw);tx=List<Map<String,dynamic>>.from(d['tx']);goals=List<Map<String,dynamic>>.from(d['goals']);theme=d['theme']??0;order=List<int>.from(d['order']??[0,1,2,3,4]);hidden=List<int>.from(d['hidden']??[]);}
  else {goals=[];}
  }catch(_){ } }
- void save(){widget.prefs.setString('data',jsonEncode({'tx':tx,'goals':goals,'theme':theme}));}
+ void save(){widget.prefs.setString('data',jsonEncode({'tx':tx,'goals':goals,'theme':theme,'order':order,'hidden':hidden}));}
  void change(VoidCallback f){setState(f);save();}
  num sum(List<Map<String,dynamic>> a,String type)=>a.where((t)=>t['type']==type).fold<num>(0,(v,t)=>v+(t['amount'] as num));
  List<Map<String,dynamic>> get filtered{
@@ -69,6 +70,8 @@ class _MoliyaState extends State<Moliya>{
  Widget roundAction(IconData icon,VoidCallback tap)=>Padding(padding:const EdgeInsets.only(left:8),child:InkWell(customBorder:const CircleBorder(),onTap:tap,child:Container(width:48,height:48,decoration:BoxDecoration(shape:BoxShape.circle,color:Colors.grey.withAlpha(12),border:Border.all(color:Colors.grey.withAlpha(55))),child:Icon(icon,size:23))));
  Future<void> choosePeriod(BuildContext c)async{final v=await showModalBottomSheet<int>(context:c,builder:(d)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:List.generate(4,(i)=>ListTile(title:Text(['Bugun','Hafta','Oy','Yil'][i]),trailing:period==i?const Icon(Icons.check):null,onTap:()=>Navigator.pop(d,i))))));if(v!=null)setState(()=>period=v);}
  bool showIncome=false;
+ List<int> order=[0,1,2,3,4];
+ List<int> hidden=[];
  bool addOpen=false;
  Widget sign(bool positive,{double size=30})=>Container(width:size,height:size,decoration:BoxDecoration(color:positive?green:red,shape:BoxShape.circle),child:Icon(positive?Icons.add:Icons.remove,color:Colors.white,size:size*.65));
  Widget panel(Widget child)=>Card(elevation:0,margin:const EdgeInsets.only(bottom:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(22)),child:Padding(padding:const EdgeInsets.all(18),child:child));
@@ -95,9 +98,33 @@ class _MoliyaState extends State<Moliya>{
  if(a.isEmpty)Center(child:Column(children:[Container(width:68,height:68,decoration:BoxDecoration(shape:BoxShape.circle,color:Colors.grey.withAlpha(35)),child:const Center(child:Text('📅',style:TextStyle(fontSize:32)))),const SizedBox(height:14),const Text('Bu davrda operatsiya yo‘q',style:TextStyle(color:Colors.grey,fontSize:15,fontWeight:FontWeight.w600)),const SizedBox(height:8),TextButton(onPressed:()=>setState(()=>page=1),child:const Text('Tarixni ko‘rish'))]))else ...entries(c,a),
  ];
  if(page==1)return [panel(Column(children:[Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[IconButton(onPressed:()=>setState(()=>month=DateTime(month.year,month.month-1)),icon:const Icon(Icons.chevron_left)),Text('${month.year} / ${month.month}'),IconButton(onPressed:()=>setState(()=>month=DateTime(month.year,month.month+1)),icon:const Icon(Icons.chevron_right))]),GridView.count(crossAxisCount:7,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),children:[...['Du','Se','Ch','Pa','Ju','Sh','Ya'].map((x)=>Center(child:Text(x))),...List.generate(DateTime(month.year,month.month,1).weekday-1,(_)=>const SizedBox()),...List.generate(DateTime(month.year,month.month+1,0).day,(i){final d=day(DateTime(month.year,month.month,i+1));return InkWell(onTap:()=>setState(()=>selected=selected==d?null:d),child:Container(decoration:BoxDecoration(color:selected==d?green:null,borderRadius:BorderRadius.circular(12)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text('${i+1}'),if(d==day(DateTime.now()))Icon(Icons.circle,size:8,color:selected==d?Colors.white:green)])));})])])),if(selected!=null)...entries(c,tx.where((t)=>t['date']==selected).toList()) else ...[heading('Barcha operatsiyalar'),...entries(c,tx)]];
- if(page==2){final cats=<String,num>{};for(final t in a.where((t)=>t['type']=='out')){final k=t['cat'] as String;cats[k]=(cats[k]??0)+(t['amount'] as num);}return [Align(alignment:Alignment.centerLeft,child:InkWell(borderRadius:BorderRadius.circular(40),onTap:()=>choosePeriod(c),child:pill(Row(mainAxisSize:MainAxisSize.min,children:[Text(['Bugun','Hafta','Oy','Yil'][period]),const SizedBox(width:12),const Icon(Icons.keyboard_arrow_down)])))),const SizedBox(height:16),Row(children:[metric('Daromad',inc,green),const SizedBox(width:8),metric('Xarajat',out,red)]),panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading('Sof natija'),Text(money(inc-out)),const SizedBox(height:12),LinearProgressIndicator(value:inc+out==0?0:(inc/(inc+out)).toDouble(),color:green,backgroundColor:red)])),heading('Xarajat toifalari'),if(cats.isEmpty)panel(const Text('Xarajatlar yo‘q')),...cats.entries.map((e)=>panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${emoji(e.key)}  ${e.key}'),Text(money(e.value)),const SizedBox(height:8),LinearProgressIndicator(value:(e.value/out).toDouble(),color:red)])))];}
+ if(page==2)return analysisContent(c);
  if(page==3)return [FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:green),onPressed:()=>newGoal(c),icon:const Icon(Icons.add),label:const Text('Yangi maqsad')),const SizedBox(height:16), ...goals.map((g)=>panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Text(g['emoji'] as String? ?? emoji(g['name']),style:const TextStyle(fontSize:28)),const SizedBox(width:10),Expanded(child:Text(g['name'])),IconButton(onPressed:()async{if(await confirm(c))change(()=>goals.remove(g));},icon:Icon(Icons.delete_outline,size:19,color:red))]),Text(money(g['saved']),style:TextStyle(fontSize:23,color:green)),Text('Maqsad: ${money(g['target'])}'),const SizedBox(height:12),LinearProgressIndicator(value:(g['saved']/g['target']).clamp(0.0,1.0).toDouble(),color:green,backgroundColor:Colors.grey.withAlpha(40),borderRadius:BorderRadius.circular(8)),const SizedBox(height:14),pill(Text('Qoldi: ${money((g['target']-g['saved']).clamp(0,g['target']))}',style:const TextStyle(fontSize:12))),Row(children:[Expanded(child:TextButton(style:TextButton.styleFrom(foregroundColor:green),onPressed:()=>goalAmount(c,g,1),child:const Text('+ Qo‘shish'))),Expanded(child:TextButton(onPressed:()=>goalAmount(c,g,-1),child:const Text('− Ayirish')))])])))];
  return [heading('Ko‘rinish'),panel(Row(children:[Container(width:48,height:48,decoration:BoxDecoration(color:Colors.grey.withAlpha(25),shape:BoxShape.circle),child:const Center(child:Text('🌗',style:TextStyle(fontSize:25)))),const SizedBox(width:14),const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Tungi rejim',style:TextStyle(fontSize:16,fontWeight:FontWeight.w600)),Text('Kechqurun ko‘zga yengil',style:TextStyle(fontSize:12,color:Colors.grey))])),Switch(value:theme!=1,onChanged:(v)=>change(()=>theme=v?0:1),activeThumbColor:Colors.black,activeTrackColor:Colors.white)])),heading('🗂️ Ma’lumotlar'),panel(Column(children:[const Text('Ma’lumotlar qurilmada saqlanadi.'),TextButton(onPressed:()async{if(await confirm(c))change(()=>tx.clear());},child:Text('Tarixni tozalash',style:TextStyle(color:red)))]))];
+ }
+
+ Future<void> configureAnalysis(BuildContext c)async{
+ final labels=['Kategoriyalar','Xulosa','Xarajatlar sur’ati','Kunlik xarajatlar','Oylik xarajatlar'];
+ await showModalBottomSheet(context:c,showDragHandle:true,isScrollControlled:true,sheetAnimationStyle:const AnimationStyle(duration:Duration(milliseconds:400)),builder:(d)=>StatefulBuilder(builder:(d,local)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[ListTile(title:const Text('Sozlash'),trailing:IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))),ReorderableListView(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),buildDefaultDragHandles:false,onReorder:(a,b)=>local(()=>change((){if(b>a)b--;order.insert(b,order.removeAt(a));})),children:[for(final k in order) ListTile(key:ValueKey(k),leading:ReorderableDragStartListener(index:order.indexOf(k),child:const Icon(Icons.drag_handle)),title:Text(labels[k]),trailing:Checkbox(value:!hidden.contains(k),onChanged:(v)=>local(()=>change((){if(v==true){hidden.remove(k);}else{hidden.add(k);}}))))])]))));
+ }
+ List<Widget> analysisContent(BuildContext c){
+ final now=DateTime.now(),today=DateTime(DateTime.now().year,DateTime.now().month,DateTime.now().day);
+ final start=[today,today.subtract(Duration(days:today.weekday-1)),DateTime(now.year,now.month),DateTime(now.year)][period];
+ final days=today.difference(start).inDays+1;
+ final a=filtered.where((t)=>t['type']=='out').toList(),total=sum(a,'out');
+ final cats=<String,num>{};for(final t in a){final k=t['cat'] as String;cats[k]=(cats[k]??0)+(t['amount'] as num);}
+ final entries=cats.entries.toList()..sort((a,b)=>b.value.compareTo(a.value));
+ final colors=[red,const Color(0xfff5a65b),const Color(0xff568fd0),const Color(0xffa78bca),const Color(0xffa0a4a8)];
+ final daily=List<num>.generate(days,(i)=>sum(a.where((t)=>t['date']==day(start.add(Duration(days:i)))).toList(),'out'));
+ num running=0;final cumulative=daily.map((v)=>running+=v).toList();
+ final months=List.generate(6,(i)=>DateTime(now.year,now.month-5+i));
+ final monthly=months.map((m)=>sum(tx.where((t)=>(t['date'] as String).startsWith(day(m).substring(0,7))).toList(),'out')).toList();
+ Widget chart(String title,List<num> v,bool line)=>panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading(title),SizedBox(height:140,width:double.infinity,child:CustomPaint(painter:_StatsPainter(v,[red],line?1:2))),const SizedBox(height:8),Text(line?'Jami: ${money(total)}':'O‘rtacha: ${money((v.fold<num>(0,(a,b)=>a+b)/v.length).round())}',style:const TextStyle(fontSize:11,color:Colors.grey))]));
+ final blocks=<Widget>[
+ panel(Column(children:[SizedBox(height:220,child:Stack(alignment:Alignment.center,children:[SizedBox(width:200,height:200,child:CustomPaint(painter:_StatsPainter(entries.map((e)=>e.value).toList(),colors,0))),Column(mainAxisSize:MainAxisSize.min,children:[const Text('Jami xarajat',style:TextStyle(fontSize:12,color:Colors.grey)),Text(grouped(total.round().toString()),style:const TextStyle(fontSize:24,fontWeight:FontWeight.w700)),const Text('so‘m')])])),for(int i=0;i<entries.length;i++) ListTile(contentPadding:EdgeInsets.zero,leading:Text(emoji(entries[i].key),style:TextStyle(fontSize:24,color:colors[i%colors.length])),title:Text(entries[i].key),subtitle:Text(money(entries[i].value)),trailing:Text('${(entries[i].value/total*100).toStringAsFixed(1)}%'))])),
+ panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Kunlik o‘rtacha',style:TextStyle(fontSize:11,color:Colors.grey)),Text(money((total/days).round()),style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600))])),
+ chart('Xarajatlar sur’ati',cumulative,true),chart('Kunlik xarajatlar',daily,false),Column(children:[chart('Oylik xarajatlar',monthly,false),if(monthly.where((v)=>v>0).length<2)const Text('Tendensiyalar ikkinchi oyingizdan keyin chiqadi.',style:TextStyle(fontSize:10,color:Colors.grey))])];
+ return [tabs(),for(final k in order) AnimatedSize(duration:const Duration(milliseconds:300),child:hidden.contains(k)?const SizedBox(width:double.infinity):blocks[k]),TextButton.icon(onPressed:()=>configureAnalysis(c),icon:const Icon(Icons.tune),label:const Text('Sozlash'))];
  }
  String dateLabel(String value){
  final d=DateTime.parse(value);
@@ -154,4 +181,18 @@ class _MoliyaWaveState extends State<_MoliyaWave> with SingleTickerProviderState
  @override void initState(){super.initState();controller=AnimationController(vsync:this,duration:const Duration(milliseconds:4800))..repeat();}
  @override void dispose(){controller.dispose();super.dispose();}
  @override Widget build(BuildContext context){final reduced=MediaQuery.of(context).disableAnimations;return SizedBox(height:150,child:AnimatedBuilder(animation:controller,builder:(_,__)=>Row(crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(5,(i){final phase=(controller.value+i*0.16)%1.0;final wave=Curves.easeInOut.transform(phase<0.5?phase*2:2-phase*2);return Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:Container(height:reduced?[85.0,125.0,48.0,90.0,45.0][i]:45+80*wave,decoration:BoxDecoration(color:Colors.grey.withAlpha(24),borderRadius:BorderRadius.circular(17)))));}))));}
+}
+
+class _StatsPainter extends CustomPainter{
+ final List<num> values;final List<Color> colors;final int mode;
+ _StatsPainter(this.values,this.colors,this.mode);
+ @override void paint(Canvas canvas,Size size){
+ final p=Paint()..color=colors.first;final total=values.fold<num>(0,(a,b)=>a+b);
+ if(mode==0){p..style=PaintingStyle.stroke..strokeWidth=20..strokeCap=StrokeCap.round;final rect=(Offset.zero&size).deflate(13);if(total==0){canvas.drawOval(rect,p..color=Colors.grey.withAlpha(45));return;}double start=-math.pi/2;for(int i=0;i<values.length;i++){final sweep=2*math.pi*values[i]/total;final gap=values.length==1?0.0:math.min(.12,sweep*.25);canvas.drawArc(rect,start+gap/2,sweep-gap,false,p..color=colors[i%colors.length]);start+=sweep;}return;}
+ if(values.isEmpty)return;final max=values.fold<num>(1,(a,b)=>a>b?a:b);final h=size.height-4;
+ if(mode==1){final path=Path()..moveTo(0,h);for(int i=0;i<values.length;i++){path.lineTo(values.length==1?size.width:i*size.width/(values.length-1),h-h*values[i]/max);}canvas.drawPath(path,p..style=PaintingStyle.stroke..strokeWidth=3..strokeJoin=StrokeJoin.round);return;}
+ final step=size.width/values.length;for(int i=0;i<values.length;i++){final height=values[i]==0?2.0:h*values[i]/max;canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(i*step+step*.12,h-height,step*.76,height),Radius.circular(math.min(6,step*.3))),p..color=values[i]==0?Colors.grey.withAlpha(45):colors.first);}
+ final avgY=h-h*total/values.length/max;for(double x=0;x<size.width;x+=8){canvas.drawLine(Offset(x,avgY),Offset(math.min(x+4,size.width),avgY),p..color=Colors.grey..strokeWidth=1);}
+ }
+ @override bool shouldRepaint(covariant _StatsPainter old)=>true;
 }
