@@ -32,7 +32,7 @@ class _MoliyaState extends State<Moliya>{
  String grouped(String v)=>digits(v).replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),(_)=>' ');
  int? parseAmount(String v)=>int.tryParse(digits(v));
  String money(num n)=>'${NumberFormat.decimalPattern('en_US').format(n).replaceAll(',', ' ')} so‘m';
- @override void initState(){super.initState();welcomeDone=widget.prefs.getBool('welcomeDone')??(widget.prefs.getString('data')!=null);try{
+ @override void initState(){super.initState();lang=(widget.prefs.getInt('introLang')??0).clamp(0,2).toInt();welcomeDone=widget.prefs.getBool('welcomeDone')??(widget.prefs.getString('data')!=null);try{
  final raw=widget.prefs.getString('data');
  if(raw!=null){final d=jsonDecode(raw);tx=List<Map<String,dynamic>>.from(d['tx']);goals=List<Map<String,dynamic>>.from(d['goals']);theme=d['theme']??0;order=List<int>.from(d['order']??[0,1,2,3,4]);hidden=List<int>.from(d['hidden']??[]);}
  else {goals=[];}
@@ -69,39 +69,64 @@ class _MoliyaState extends State<Moliya>{
  ]):welcome(c)));
  }
  void finishWelcome(){setState(()=>welcomeDone=true);widget.prefs.setBool('welcomeDone',true);}
+ int lang=0;
+ String tr(String uz,String en,String ru)=>[uz,en,ru][lang];
+ Widget introCard(BuildContext c){
+ final unit=tr('so‘m','UZS','сум');
+ Widget line(String label,String value,Color color)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Expanded(child:Text(label,style:const TextStyle(fontSize:12))),Text(value,style:TextStyle(color:color,fontWeight:FontWeight.w700,fontSize:13))]));
+ return Container(width:double.infinity,padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:Theme.of(c).cardColor,borderRadius:BorderRadius.circular(24),border:Border.all(color:Colors.grey.withAlpha(40))),child:Column(children:[
+ Text(tr('Namuna','Example','Пример'),style:const TextStyle(color:Colors.grey,fontSize:11)),
+ if(introIndex==0)...[
+ Text(tr('Umumiy balans','Total balance','Общий баланс'),style:const TextStyle(fontSize:13)),
+ const Text('1 200 000',style:TextStyle(fontSize:34,fontWeight:FontWeight.w900)),
+ Text(unit,style:const TextStyle(color:Colors.grey)),
+ const SizedBox(height:12),
+ line(tr('↑ Daromad','↑ Income','↑ Доход'),'2 000 000',green),
+ line(tr('↓ Xarajat','↓ Expenses','↓ Расход'),'800 000',red),
+ ]else if(introIndex==1)...[
+ Text(tr('Oylik xarajatlar','Monthly expenses','Расходы за месяц'),style:const TextStyle(fontWeight:FontWeight.w700)),
+ const SizedBox(height:12),
+ SizedBox(height:112,width:112,child:Stack(alignment:Alignment.center,children:[
+ CustomPaint(size:const Size(112,112),painter:_IntroRing()),
+ Column(mainAxisSize:MainAxisSize.min,children:[const Text('800 000',style:TextStyle(fontWeight:FontWeight.w800,fontSize:15)),Text(unit,style:const TextStyle(fontSize:10,color:Colors.grey))])
+ ])),
+ const SizedBox(height:10),
+ line(tr('🛒 Oziq-ovqat','🛒 Food','🛒 Продукты'),'50%',red),
+ line(tr('🚕 Transport','🚕 Transport','🚕 Транспорт'),'30%',Colors.blue),
+ line(tr('🏠 Uy','🏠 Home','🏠 Дом'),'20%',Colors.orange),
+ ]else...[
+ Row(children:[const Text('💻',style:TextStyle(fontSize:32)),const SizedBox(width:10),Expanded(child:Text(tr('Noutbuk','Laptop','Ноутбук'),style:const TextStyle(fontWeight:FontWeight.w700,fontSize:18))),Text('65%',style:TextStyle(color:green,fontWeight:FontWeight.w800))]),
+ const SizedBox(height:12),
+ const Text('1 300 000',style:TextStyle(fontSize:30,fontWeight:FontWeight.w900)),
+ Text(tr('2 000 000 so‘mdan','of 2 000 000 UZS','из 2 000 000 сум'),style:const TextStyle(color:Colors.grey,fontSize:12)),
+ const SizedBox(height:12),LinearProgressIndicator(value:.65,color:green,backgroundColor:Colors.grey.withAlpha(45),borderRadius:BorderRadius.circular(10)),
+ const SizedBox(height:10),line(tr('Yig‘ildi','Saved','Накоплено'),'1 300 000',green),line(tr('Qoldi','Remaining','Осталось'),'700 000',Colors.grey)
+ ]
+ ]));
+ }
  Future<void> loginSheet(BuildContext c)async{
  await showModalBottomSheet<void>(context:c,showDragHandle:true,builder:(d)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
- Row(children:[const Expanded(child:Text('Kirish',style:TextStyle(fontSize:25,fontWeight:FontWeight.w800))),IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
- const SizedBox(height:12),const Text('Google orqali hisobga kirish va qurilmalararo sinxronlash hali sozlanmoqda.',style:TextStyle(color:Colors.grey)),
- const SizedBox(height:20),const OutlinedButton(onPressed:null,child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[Text('G',style:TextStyle(fontSize:23,fontWeight:FontWeight.w800)),SizedBox(width:12),Text('Google bilan davom etish')])),
- const SizedBox(height:12),Center(child:TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Hisobsiz davom etish')))
- ]))));
- }
+ Row(children:[Expanded(child:Text(tr('Kirish','Sign in','Вход'),style:const TextStyle(fontSize:25,fontWeight:FontWeight.w800))),IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
+ const SizedBox(height:8),Text(tr('Hisob orqali ma’lumotlaringizni qurilmalararo sinxronlash.','Sync your data across devices with an account.','Синхронизация данных между устройствами через аккаунт.'),style:const TextStyle(color:Colors.grey)),
+ const SizedBox(height:18),OutlinedButton(onPressed:()=>showDialog<void>(context:d,builder:(e)=>AlertDialog(title:Text(tr('Hali mavjud emas','Not available yet','Пока недоступно')),content:Text(tr('Google orqali kirish hali sozlanmagan.','Google sign-in is not configured yet.','Вход через Google ещё не настроен.')),actions:[TextButton(onPressed:()=>Navigator.pop(e),child:const Text('OK'))])),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[CustomPaint(size:const Size(23,23),painter:_IntroGoogle()),const SizedBox(width:12),Flexible(child:Text(tr('Google bilan davom etish','Continue with Google','Продолжить с Google'),style:const TextStyle(fontWeight:FontWeight.w600)))])),
+ const SizedBox(height:8),Center(child:Text(tr('Google orqali kirish hali mavjud emas.','Google sign-in is not available yet.','Вход через Google пока недоступен.'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.grey,fontSize:11))),
+ Center(child:TextButton(onPressed:(){Navigator.pop(d);if(!welcomeDone)finishWelcome();},child:Text(tr('Hisobsiz davom etish','Continue without account','Продолжить без аккаунта'))))
+ ]))));}
  Widget welcome(BuildContext c){
  final fg=Theme.of(c).colorScheme.onSurface;
- final titles=['Pulingizni boshqaring','Xarajatlaringizni kuzating','Maqsadlaringizga erishing'];
- final subtitles=['Daromad va xarajatlaringiz bir joyda.','Pul qayerga ketayotganini tushunarli grafiklarda ko‘ring.','Jamg‘armalaringizni rejalashtiring va kuzating.'];
+ final titles=[tr('Pulingizni boshqaring','Manage your money','Управляйте деньгами'),tr('Xarajatlaringizni tahlil qiling','Understand your spending','Анализируйте расходы'),tr('Maqsadlaringizga erishing','Reach your goals','Достигайте целей')];
+ final subtitles=[tr('Daromad, xarajat va umumiy balans bir joyda.','Income, expenses and balance in one place.','Доходы, расходы и баланс в одном месте.'),tr('Pul qayerga ketayotganini toifalar va foizlar orqali bilib oling.','See where your money goes with categories and percentages.','Узнайте, куда уходят деньги, по категориям и процентам.'),tr('Maqsad belgilang, pul yig‘ing va qancha mablag‘ qolganini kuzating.','Set a target, save money and track how much is left.','Поставьте цель, копите деньги и следите за остатком.')];
  return Scaffold(body:SafeArea(child:Padding(padding:const EdgeInsets.all(24),child:Column(children:[
- Row(children:[if(introIndex>0)IconButton(onPressed:()=>setState(()=>introIndex--),icon:const Icon(Icons.arrow_back)),const Spacer(),const Text('🇺🇿  UZ',style:TextStyle(fontWeight:FontWeight.w600))]),
- Expanded(child:Center(child:SingleChildScrollView(child:AnimatedSwitcher(duration:const Duration(milliseconds:300),child:Column(key:ValueKey(introIndex),children:[
- Text('Moliya.',style:TextStyle(fontSize:48,fontWeight:FontWeight.w900,letterSpacing:-2,color:fg)),
- const SizedBox(height:24),
- Container(width:double.infinity,padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:Theme.of(c).cardColor,borderRadius:BorderRadius.circular(24),border:Border.all(color:Colors.grey.withAlpha(40))),child:Column(children:[
- const Text('Namuna',style:TextStyle(color:Colors.grey,fontSize:11)),
- const Text('1 200 000',style:TextStyle(fontSize:36,fontWeight:FontWeight.w900)),
- const Text('so‘m',style:TextStyle(color:Colors.grey)),
- const SizedBox(height:16),
- if(introIndex==2)...[const Text('💻  Noutbuk'),const SizedBox(height:12),LinearProgressIndicator(value:.65,color:green,borderRadius:BorderRadius.circular(10))]
- else Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(4,(i)=>Container(width:46,height:[76.0,52.0,95.0,40.0][i],decoration:BoxDecoration(color:[red,green,Colors.blueGrey,Colors.orange][i].withAlpha(150),borderRadius:BorderRadius.circular(12)),alignment:Alignment.bottomCenter,padding:const EdgeInsets.all(6),child:Text(['🛒','💼','🚕','🏠'][i]))))
- ])),
- const SizedBox(height:24),Text(titles[introIndex],textAlign:TextAlign.center,style:const TextStyle(fontSize:23,fontWeight:FontWeight.w800)),const SizedBox(height:8),Text(subtitles[introIndex],textAlign:TextAlign.center,style:const TextStyle(color:Colors.grey))
+ Row(children:[if(introIndex>0)IconButton(onPressed:()=>setState(()=>introIndex--),icon:const Icon(Icons.arrow_back)),const Spacer(),PopupMenuButton<int>(tooltip:tr('Til','Language','Язык'),onSelected:(i){setState(()=>lang=i);widget.prefs.setInt('introLang',i);},shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),itemBuilder:(_)=>List.generate(3,(i)=>PopupMenuItem(value:i,child:Row(children:[Text(['🇺🇿','🇬🇧','🇷🇺'][i]),const SizedBox(width:10),Expanded(child:Text(['O‘zbekcha','English','Русский'][i])),if(lang==i)Icon(Icons.check,size:18,color:green)]))),child:Padding(padding:const EdgeInsets.all(8),child:Row(children:[Text(['🇺🇿  UZ','🇬🇧  EN','🇷🇺  RU'][lang],style:const TextStyle(fontWeight:FontWeight.w600)),const Icon(Icons.keyboard_arrow_down,size:18)])))]),
+ Expanded(child:Center(child:SingleChildScrollView(child:AnimatedSwitcher(duration:const Duration(milliseconds:300),child:Column(key:ValueKey('$introIndex-$lang'),children:[
+ Text('Moliya.',style:TextStyle(fontSize:48,fontWeight:FontWeight.w900,letterSpacing:-2,color:fg)),const SizedBox(height:20),introCard(c),
+ const SizedBox(height:20),Text(titles[introIndex],textAlign:TextAlign.center,style:const TextStyle(fontSize:23,fontWeight:FontWeight.w800)),const SizedBox(height:8),Text(subtitles[introIndex],textAlign:TextAlign.center,style:const TextStyle(color:Colors.grey))
  ]))))),
  Row(mainAxisAlignment:MainAxisAlignment.center,children:List.generate(3,(i)=>AnimatedContainer(duration:const Duration(milliseconds:200),margin:const EdgeInsets.all(3),width:i==introIndex?22:6,height:6,decoration:BoxDecoration(color:i==introIndex?red:Colors.grey.withAlpha(90),borderRadius:BorderRadius.circular(8))))),
- const SizedBox(height:16),SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:fg,foregroundColor:Theme.of(c).scaffoldBackgroundColor),onPressed:()=>introIndex==2?finishWelcome():setState(()=>introIndex++),child:Text(introIndex==0?'Boshlaymiz →':introIndex==2?'Moliya’ni ochish':'Davom etish →',style:const TextStyle(fontWeight:FontWeight.w700)))),
- Row(mainAxisAlignment:MainAxisAlignment.center,children:[const Text('Hisobingiz bormi?',style:TextStyle(color:Colors.grey,fontSize:12)),TextButton(onPressed:()=>loginSheet(c),child:const Text('Kirish'))]),
- TextButton(onPressed:finishWelcome,child:const Text('Hozircha o‘tkazib yuborish',style:TextStyle(color:Colors.grey,fontSize:12)))
- ]))));
- }
+ const SizedBox(height:16),SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:fg,foregroundColor:Theme.of(c).scaffoldBackgroundColor),onPressed:()=>introIndex==2?finishWelcome():setState(()=>introIndex++),child:Text(introIndex==0?tr('Boshlaymiz →','Get started →','Начнём →'):introIndex==2?tr('Moliya’ni ochish','Open Moliya','Открыть Moliya'):tr('Davom etish →','Continue →','Продолжить →'),style:const TextStyle(fontWeight:FontWeight.w700)))),
+ TextButton(onPressed:()=>loginSheet(c),child:Text.rich(TextSpan(children:[TextSpan(text:tr('Hisobingiz bormi?  ','Have an account?  ','Есть аккаунт?  '),style:const TextStyle(color:Colors.grey,fontSize:12)),TextSpan(text:tr('Kirish','Sign in','Войти'),style:TextStyle(color:red))]))),
+ TextButton(onPressed:finishWelcome,child:Text(tr('Hozircha o‘tkazib yuborish','Skip for now','Пропустить'),style:const TextStyle(color:Colors.grey,fontSize:12)))
+ ]))));}
  Widget pill(Widget child)=>Container(padding:const EdgeInsets.symmetric(horizontal:16,vertical:12),decoration:BoxDecoration(color:Colors.grey.withAlpha(12),borderRadius:BorderRadius.circular(40),border:Border.all(color:Colors.grey.withAlpha(55))),child:child);
  Widget roundAction(IconData icon,VoidCallback tap)=>Padding(padding:const EdgeInsets.only(left:8),child:InkWell(customBorder:const CircleBorder(),onTap:tap,child:Container(width:48,height:48,decoration:BoxDecoration(shape:BoxShape.circle,color:Colors.grey.withAlpha(12),border:Border.all(color:Colors.grey.withAlpha(55))),child:Icon(icon,size:23))));
  Future<void> choosePeriod(BuildContext c)async{final v=await showModalBottomSheet<int>(context:c,builder:(d)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:List.generate(4,(i)=>ListTile(title:Text(['Bugun','Hafta','Oy','Yil'][i]),trailing:period==i?const Icon(Icons.check):null,onTap:()=>Navigator.pop(d,i))))));if(v!=null)setState(()=>period=v);}
@@ -290,4 +315,13 @@ class _DetailPainter extends CustomPainter{
  for(int i=0;i<v.length;i++){final width=mode==3?step*.8:math.min(6.0,step*.65);final bh=v[i]==0?(mode==3?5.0:0.0):h*v[i]/max;if(bh==0)continue;canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(i*step+(step-width)/2,h-bh,width,bh),Radius.circular(mode==3?10:3)),p..style=PaintingStyle.fill..color=i==selected&&v[i]>0?fg:Colors.grey.withAlpha(65));}
  }
  @override bool shouldRepaint(covariant _DetailPainter old)=>true;
+}
+
+class _IntroRing extends CustomPainter {
+ @override void paint(Canvas c,Size s){final rect=Rect.fromCircle(center:s.center(Offset.zero),radius:s.width/2-9);double start=-math.pi/2;for(final item in [(0.5,const Color(0xfffa535e)),(.3,Colors.blue),(.2,Colors.orange)]){final sweep=item.$1*2*math.pi;c.drawArc(rect,start+.13,sweep-.26,false,Paint()..color=item.$2..style=PaintingStyle.stroke..strokeWidth=12..strokeCap=StrokeCap.round);start+=sweep;}}
+ @override bool shouldRepaint(covariant CustomPainter oldDelegate)=>false;
+}
+class _IntroGoogle extends CustomPainter {
+ @override void paint(Canvas c,Size s){final r=Rect.fromCircle(center:s.center(Offset.zero),radius:s.width*.37);final p=Paint()..style=PaintingStyle.stroke..strokeWidth=s.width*.17;for(final a in [(-.75,1.65,const Color(0xff4285f4)),(.9,1.45,const Color(0xff34a853)),(2.35,1.15,const Color(0xfffbbc05)),(3.5,2.0,const Color(0xffea4335))]){if(a.$1==-.75)continue;c.drawArc(r,a.$1,a.$2,false,p..color=a.$3);}c.drawArc(r,0,.9,false,p..color=const Color(0xff4285f4));c.drawLine(Offset(s.width*.5,s.height*.5),Offset(s.width*.9,s.height*.5),p);}
+ @override bool shouldRepaint(covariant CustomPainter oldDelegate)=>false;
 }
