@@ -115,10 +115,13 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  }catch(_){/* Preserve pending local data on failure or conflict. */}
  finally{cloudWriteBusy=false;}
  }
- void save() async {
- await widget.prefs.setString('data',jsonEncode({'tx':tx,'goals':goals,'theme':theme,'order':order,'hidden':hidden,'currency':currency,'syncPending':true,'localRevision':DateTime.now().microsecondsSinceEpoch}));
+ Future<void> save() async {
+ try {
+ final saved=await widget.prefs.setString('data',jsonEncode({'tx':tx,'goals':goals,'theme':theme,'order':order,'hidden':hidden,'currency':currency,'syncPending':true,'localRevision':DateTime.now().microsecondsSinceEpoch}));
+ if(!saved)throw StateError('Local persistence failed');
  startCloudRetry();
  await flushCloudSave();
+ }catch(_){recordDiagnostic(widget.prefs,'local_save');if(mounted)navKey.currentState?.overlay?.context.findAncestorStateOfType<ScaffoldMessengerState>()?.showSnackBar(SnackBar(content:Text(tr('Saqlashda xatolik','Save failed','Ошибка сохранения'))));}
  }
  void change(VoidCallback f){setState(f);save();}
  num sum(List<Map<String,dynamic>> a,String type)=>a.where((t)=>t['type']==type).fold<num>(0,(v,t)=>v+(t['amount'] as num));
