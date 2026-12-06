@@ -50,6 +50,12 @@ jobs:
           EOF
           sed -i 's|@mipmap/ic_launcher|@drawable/moliya_icon|' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/assets/fonts
+          if [ -f assets/fonts/MoliyaEmoji.ttf ]; then
+            cp assets/fonts/MoliyaEmoji.ttf app_build/assets/fonts/MoliyaEmoji.ttf
+            echo "Custom emoji font included"
+          else
+            echo "::notice::Custom emoji font absent; using existing fallback"
+          fi
           for weight in Regular Medium SemiBold Bold ExtraBold Black; do
             curl --fail --location --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$weight.ttf" -o "app_build/assets/fonts/Poppins-$weight.ttf"
           done
