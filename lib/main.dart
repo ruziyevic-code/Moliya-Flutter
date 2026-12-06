@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:typed_data';
 import 'package:excel/excel.dart' as xls;
@@ -82,7 +83,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  final base=ThemeData(useMaterial3:true,scaffoldBackgroundColor:bg,cardColor:surface,colorScheme:ColorScheme.fromSeed(seedColor:seed,brightness:dark?Brightness.dark:Brightness.light).copyWith(surface:surface,primary:seed,onPrimary:Colors.white,onSurface:dark?const Color(0xfff5f5f5):const Color(0xff18181a),surfaceContainerLow:surface,surfaceContainerHigh:surface),appBarTheme:AppBarTheme(backgroundColor:bg,scrolledUnderElevation:0),filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(minimumSize:const Size(0,52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)))));
  return MaterialApp(locale:Locale(['uz','en','ru'][lang]),supportedLocales:const [Locale('uz'),Locale('en'),Locale('ru')],localizationsDelegates:GlobalMaterialLocalizations.delegates,debugShowCheckedModeBanner:false,title:'Moliya',theme:base.copyWith(textTheme:GoogleFonts.poppinsTextTheme(base.textTheme)),themeAnimationDuration:const Duration(milliseconds:300),home:Builder(builder:(c)=>!pinReady?Scaffold(body:Center(child:TextButton(onPressed:loadPin,child:Text(tr('Himoyani yuklash','Load security','Загрузить защиту'))))):locked?lockScreen(c):welcomeDone?Stack(children:[Scaffold(
  appBar:AppBar(toolbarHeight:72,title:(page==0||page==2)?GestureDetector(onTap:()=>choosePeriod(c),child:pill(Row(mainAxisSize:MainAxisSize.min,children:[Text([tr('Bugun','Today','Сегодня'),tr('Hafta','Week','Неделя'),tr('Oy','Month','Месяц'),tr('Yil','Year','Год')][period],style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600)),const SizedBox(width:8),const Icon(Icons.keyboard_arrow_down,size:20)]))):Text(names[page],style:const TextStyle(fontSize:24,fontWeight:FontWeight.w700)),leading:(page==4||page==1)?IconButton(tooltip:tr('Orqaga','Back','Назад'),icon:const Icon(Icons.arrow_back),onPressed:()=>setState(()=>page=0)):null,actions:[if(page==2)...[roundAction(Icons.calendar_today_outlined,()=>setState(()=>page=1)),roundAction(Icons.settings_outlined,()=>configureAnalysis(c)),const SizedBox(width:12)],if(page==0)...[roundAction(Icons.calendar_today_outlined,()=>setState(()=>page=1)),roundAction(Icons.settings_outlined,()=>setState(()=>page=4)),const SizedBox(width:12)]]),
- body:SafeArea(child:AnimatedSwitcher(duration:const Duration(milliseconds:280),transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(0,.025),end:Offset.zero).animate(animation),child:child)),child:ListView(key:ValueKey(page),padding:const EdgeInsets.all(16),children:content(c)))),
+ body:SafeArea(child:AnimatedSwitcher(duration:const Duration(milliseconds:280),transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(0,.025),end:Offset.zero).animate(animation),child:child)),child:Builder(key:ValueKey(page),builder:(context){final items=content(context);return ListView.builder(padding:const EdgeInsets.all(16),itemCount:items.length,itemBuilder:(_,i)=>items[i]);}))),
  bottomNavigationBar:SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(16,8,16,12),child:Row(children:[
  Container(height:58,padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:surface,borderRadius:BorderRadius.circular(40),border:Border.all(color:Colors.grey.withAlpha(45))),child:Row(mainAxisSize:MainAxisSize.min,children:[0,2,3].map((i)=>SizedBox(width:60,height:48,child:Tooltip(message:names[i],child:InkWell(borderRadius:BorderRadius.circular(40),onTap:()=>setState(()=>page=i),child:AnimatedContainer(duration:const Duration(milliseconds:220),decoration:BoxDecoration(color:page==i?Colors.grey.withAlpha(48):Colors.transparent,borderRadius:BorderRadius.circular(40)),child:Icon(icons[i],size:23,color:page==i?seed:Colors.grey)))))).toList())),
  const Spacer(),
@@ -459,7 +460,8 @@ class _MoliyaWave extends StatefulWidget {
 }
 class _MoliyaWaveState extends State<_MoliyaWave> with SingleTickerProviderStateMixin {
  late final AnimationController controller;
- @override void initState(){super.initState();controller=AnimationController(vsync:this,duration:const Duration(milliseconds:4800))..repeat();}
+ @override void initState(){super.initState();controller=AnimationController(vsync:this,duration:const Duration(milliseconds:4800));}
+ @override void didChangeDependencies(){super.didChangeDependencies();if(MediaQuery.of(context).disableAnimations||!TickerMode.of(context)){controller.stop();}else if(!controller.isAnimating){controller.repeat();}}
  @override void dispose(){controller.dispose();super.dispose();}
  @override Widget build(BuildContext context){final reduced=MediaQuery.of(context).disableAnimations;return SizedBox(height:150,child:AnimatedBuilder(animation:controller,builder:(_,__)=>Row(crossAxisAlignment:CrossAxisAlignment.end,children:List.generate(5,(i){final phase=(controller.value+i*0.16)%1.0;final wave=Curves.easeInOut.transform(phase<0.5?phase*2:2-phase*2);return Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:5),child:Container(height:reduced?[85.0,125.0,48.0,90.0,45.0][i]:45+80*wave,decoration:BoxDecoration(color:Colors.grey.withAlpha(24),borderRadius:BorderRadius.circular(17)))));}))));}
 }
@@ -475,7 +477,7 @@ class _StatsPainter extends CustomPainter{
  final step=size.width/values.length;for(int i=0;i<values.length;i++){final height=values[i]==0?2.0:h*values[i]/max;canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(i*step+(step-math.min(14.0,step*.76))/2,h-height,math.min(14.0,step*.76),height),Radius.circular(math.min(6,step*.3))),p..color=values[i]==0?Colors.grey.withAlpha(45):colors.first);}
  final avgY=h-h*total/values.length/max;for(double x=0;x<size.width;x+=8){canvas.drawLine(Offset(x,avgY),Offset(math.min(x+4,size.width),avgY),p..color=Colors.grey..strokeWidth=1);}
  }
- @override bool shouldRepaint(covariant _StatsPainter old)=>true;
+ @override bool shouldRepaint(covariant _StatsPainter old)=>mode!=old.mode||!listEquals(values,old.values)||!listEquals(colors,old.colors);
 }
 
 class _DetailChart extends StatefulWidget{
