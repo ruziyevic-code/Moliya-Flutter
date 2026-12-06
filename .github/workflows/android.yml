@@ -3,6 +3,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      emoji_font_url:
+        description: 'HTTPS URL of a redistributable TTF font (optional)'
+        required: false
+        type: string
+      emoji_font_sha256:
+        description: 'SHA-256 of the font (required with URL)'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -19,6 +28,9 @@ jobs:
           channel: stable
           flutter-version: '3.35.7'
       - name: Generate Android platform
+        env:
+          EMOJI_FONT_URL: ${{ inputs.emoji_font_url }}
+          EMOJI_FONT_SHA256: ${{ inputs.emoji_font_sha256 }}
         run: |
           flutter create --platforms=android --org uz.moliya --project-name moliya app_build
           cp pubspec.yaml app_build/pubspec.yaml
@@ -50,7 +62,12 @@ jobs:
           EOF
           sed -i 's|@mipmap/ic_launcher|@drawable/moliya_icon|' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/assets/fonts
-          if [ -f assets/fonts/MoliyaEmoji.ttf ]; then
+          if [ -n "$EMOJI_FONT_URL" ]; then
+            [[ "$EMOJI_FONT_URL" == https://* ]]
+            [[ "$EMOJI_FONT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+            curl --fail --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 80000000 "$EMOJI_FONT_URL" -o app_build/assets/fonts/MoliyaEmoji.ttf
+            printf '%s  %s\n' "$EMOJI_FONT_SHA256" app_build/assets/fonts/MoliyaEmoji.ttf | sha256sum -c -
+          elif [ -f assets/fonts/MoliyaEmoji.ttf ]; then
             cp assets/fonts/MoliyaEmoji.ttf app_build/assets/fonts/MoliyaEmoji.ttf
             echo "Custom emoji font included"
           else
