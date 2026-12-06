@@ -124,11 +124,12 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  }catch(_){recordDiagnostic(widget.prefs,'local_save');if(mounted)navKey.currentState?.overlay?.context.findAncestorStateOfType<ScaffoldMessengerState>()?.showSnackBar(SnackBar(content:Text(tr('Saqlashda xatolik','Save failed','Ошибка сохранения'))));}
  }
  void change(VoidCallback f){setState(f);save();}
- num sum(List<Map<String,dynamic>> a,String type)=>a.where((t)=>t['type']==type).fold<num>(0,(v,t)=>v+(t['amount'] as num));
+ num sum(List<Map<String,dynamic>> a,String type){num total=0;for(final t in a){if(t['type']==type)total+=t['amount'] as num;}return total;}
  List<Map<String,dynamic>> get filtered{
  final n=DateTime.now();final today=DateTime(n.year,n.month,n.day);
  final start=[today,today.subtract(Duration(days:today.weekday-1)),DateTime(n.year,n.month),DateTime(n.year)][period];
- return tx.where((t)=>t['date'].compareTo(day(start))>=0&&t['date'].compareTo(day(today))<=0).toList();
+ final firstDay=day(start),lastDay=day(today);
+ return tx.where((t)=>t['date'].compareTo(firstDay)>=0&&t['date'].compareTo(lastDay)<=0).toList();
  }
  String emoji(String s){s=s.toLowerCase();if(s.contains('ish')||s.contains('maosh'))return '💼';if(s.contains('ovqat'))return '🛒';if(s.contains('transport'))return '🚕';if(s.contains('noutbuk')||s.contains('kompyuter'))return '💻';if(s.contains('telefon'))return '📱';if(s.contains('ta’lim')||s.contains('kitob'))return '📚';if(s.contains('uy'))return '🏠';if(s.contains('savdo'))return '🛍️';if(s.contains('dori')||s.contains('sog‘liq'))return '💊';if(s.contains('stol')||s.contains('stul'))return '🪑';if(s.contains('avto')||s.contains('benzin'))return '🚗';if(s.contains('internet'))return '🌐';return '💰';}
  @override Widget build(BuildContext context){
