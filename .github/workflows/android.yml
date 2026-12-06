@@ -113,13 +113,19 @@ jobs:
           "$SDK_TOOLS" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/moliya-signature.txt"
           grep -i "b80633f03c917d1db470ddc2edab3fd498319e40" "$RUNNER_TEMP/moliya-signature.txt"
           ls -lh "$APK"
+          mkdir -p "$GITHUB_WORKSPACE/release-output"
+          cp "$APK" "$GITHUB_WORKSPACE/release-output/Moliya-V${{ github.run_number }}.apk"
+          cd "$GITHUB_WORKSPACE/release-output"
+          zip -0 "Moliya-V${{ github.run_number }}.zip" "Moliya-V${{ github.run_number }}.apk"
+          unzip -t "Moliya-V${{ github.run_number }}.zip"
+          cd "$GITHUB_WORKSPACE/app_build"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging "$APK" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|native-code:)'
           "$AAPT" dump badging "$APK" | grep -q "package: name='uz.moliya.moliya'"
       - uses: actions/upload-artifact@v4
         with:
-          name: Moliya-Release-arm64
-          path: app_build/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          name: Moliya-V${{ github.run_number }}-APK
+          path: release-output/Moliya-V${{ github.run_number }}.apk
           compression-level: 0
           if-no-files-found: error
       - name: Build Play Store bundle
