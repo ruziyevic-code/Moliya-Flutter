@@ -154,13 +154,34 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  }
  final google=GoogleSignIn(serverClientId:'717523645312-k2bha7b0sq0csmjnhbi7loi9ijojvn5d.apps.googleusercontent.com');
  User? get account=>Firebase.apps.isEmpty?null:FirebaseAuth.instance.currentUser;
+ Future<void> deleteMoliyaAccount(BuildContext c)async{
+ final user=account;if(user==null)return;
+ final ok=await showDialog<bool>(context:c,builder:(d)=>AlertDialog(title:Text(tr('Moliya hisobini o‘chirish','Delete Moliya account','Удалить аккаунт Moliya')),content:Text(tr('Moliya hisobi, ushbu telefondagi operatsiyalar va maqsadlar butunlay o‘chiriladi. Google hisobingiz o‘chirilmaydi. Tashqi zaxira nusxalari saqlanadi.','Your Moliya account, transactions and goals on this phone will be permanently deleted. Your Google account and external backups will remain.','Аккаунт Moliya, операции и цели на этом телефоне будут удалены навсегда. Аккаунт Google и внешние копии сохранятся.')),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Bekor qilish','Cancel','Отмена'))),TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Butunlay o‘chirish','Delete permanently','Удалить навсегда'),style:TextStyle(color:red)))]));
+ if(ok!=true||!c.mounted)return;
+ try{
+ await google.signOut();
+ final selected=await google.signIn();if(selected==null)return;
+ final auth=await selected.authentication;
+ await user.reauthenticateWithCredential(GoogleAuthProvider.credential(accessToken:auth.accessToken,idToken:auth.idToken));
+ final root=FirebaseFirestore.instance.collection('users').doc(user.uid);
+ while(true){final docs=await root.collection('diagnostics').limit(200).get(const GetOptions(source:Source.server));if(docs.docs.isEmpty)break;final batch=FirebaseFirestore.instance.batch();for(final doc in docs.docs){batch.delete(doc.reference);}await batch.commit();}
+ await root.delete();
+ await user.delete();
+ await secure.delete(key:'app_pin');await secure.delete(key:'pin_retry');
+ await widget.prefs.remove('biometric_enabled');await widget.prefs.remove('currency');
+ await widget.prefs.remove('data');await widget.prefs.remove('welcomeDone');
+ if(mounted){setState((){tx=[];goals=[];pin=null;locked=false;failures=0;retryAt=null;currency='UZS';page=0;welcomeDone=false;introIndex=0;});}
+ try{await google.signOut();}catch(_){}
+ if(c.mounted)Navigator.pop(c);
+ }catch(_){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr('O‘chirish to‘liq yakunlanmadi. Qayta urinib ko‘ring.','Deletion did not finish. Please try again.','Удаление не завершено. Повторите попытку.'))));}
+ }
  Future<void> loginSheet(BuildContext c)async{
  bool busy=false;
  await showModalBottomSheet<void>(context:c,showDragHandle:true,builder:(d)=>StatefulBuilder(builder:(d,local)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,children:[
  Row(children:[Expanded(child:Text(tr('Hisob','Account','Аккаунт'),style:const TextStyle(fontSize:25,fontWeight:FontWeight.w800))),IconButton(onPressed:busy?null:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
  if(account!=null)...[
  const Icon(Icons.account_circle,size:48),Text(account?.displayName??''),Text(account?.email??''),
- TextButton(onPressed:busy?null:()async{try{await FirebaseAuth.instance.signOut();await google.signOut();if(mounted)setState((){});if(d.mounted)Navigator.pop(d);}catch(_){if(d.mounted)ScaffoldMessenger.of(d).showSnackBar(SnackBar(content:Text(tr('Xatolik','Error','Ошибка'))));}},child:Text(tr('Hisobdan chiqish','Sign out','Выйти')))
+ TextButton(onPressed:busy?null:()async{try{await FirebaseAuth.instance.signOut();await google.signOut();if(mounted)setState((){});if(d.mounted)Navigator.pop(d);}catch(_){if(d.mounted)ScaffoldMessenger.of(d).showSnackBar(SnackBar(content:Text(tr('Xatolik','Error','Ошибка'))));}},child:Text(tr('Hisobdan chiqish','Sign out','Выйти'))),TextButton(onPressed:busy?null:()async{local(()=>busy=true);try{await deleteMoliyaAccount(d);}finally{if(d.mounted)local(()=>busy=false);}},child:Text(tr('Moliya hisobini o‘chirish','Delete Moliya account','Удалить аккаунт Moliya'),style:TextStyle(color:red)))
  ]else...[
  Text(tr('Google hisobingiz bilan kiring. Ma’lumotlar hozircha telefonda saqlanadi.','Sign in with Google. Data remains on this device for now.','Войдите через Google. Данные пока хранятся на устройстве.'),style:const TextStyle(color:Colors.grey)),
  const SizedBox(height:18),OutlinedButton(onPressed:busy?null:()async{
