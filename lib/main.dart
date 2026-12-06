@@ -108,6 +108,27 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  if(candidate['tx'] is! List||candidate['goals'] is! List||!currencyCodes.contains(candidate['currency']))throw StateError('Invalid snapshot');
  return {'revision':revision,'snapshot':candidate};
  }
+ Future<bool> restoreEmptyDevice(String uid) async {
+ if(!cloudTransportEnabled||!mounted||cloudWriteBusy)return false;
+ final prefs=widget.prefs;
+ final original=prefs.getString('data');
+ if(tx.isNotEmpty||goals.isNotEmpty||original!=null)return false;
+ final candidate=await readCloudRestoreCandidate(uid);
+ if(candidate==null||!mounted||FirebaseAuth.instance.currentUser?.uid!=uid||prefs.getString('data')!=original||tx.isNotEmpty||goals.isNotEmpty)return false;
+ final data=Map<String,dynamic>.from(candidate['snapshot'] as Map);
+ final restoredTx=List<Map<String,dynamic>>.from(data['tx']);
+ final restoredGoals=List<Map<String,dynamic>>.from(data['goals']);
+ for(final t in restoredTx){if(!['in','out'].contains(t['type'])||t['amount'] is! num||!(t['amount'] as num).isFinite||(t['amount'] as num)<=0||t['date'] is! String||DateTime.tryParse(t['date'])==null)return false;}
+ for(final g in restoredGoals){if(g['name'] is! String)return false;}
+ final restoredCurrency=data['currency'] as String;
+ data['syncPending']=false;
+ if(!await prefs.setString('data',jsonEncode(data)))return false;
+ await prefs.setString('currency',restoredCurrency);
+ await prefs.setString('cloudOwner',uid);
+ await prefs.setInt('cloudRevision:$uid',candidate['revision'] as int);
+ if(mounted&&FirebaseAuth.instance.currentUser?.uid==uid)setState((){tx=restoredTx;goals=restoredGoals;currency=restoredCurrency;});
+ return true;
+ }
  Future<void> flushCloudSave() async {
  if(!cloudTransportEnabled||cloudWriteBusy||Firebase.apps.isEmpty)return;
  final user=FirebaseAuth.instance.currentUser;
