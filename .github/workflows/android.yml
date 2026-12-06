@@ -59,7 +59,8 @@ jobs:
             folder="${pair%%:*}"
             name="${pair##*:}"
             folder="${folder// /%20}"
-            curl --fail --location --retry 2 "https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/$folder/3D/${name}_3d.png" -o "app_build/assets/emoji/$name.png" || rm -f "app_build/assets/emoji/$name.png"
+            curl --fail --location --retry 3 "https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/$folder/3D/${name}_3d.png" -o "app_build/assets/emoji/$name.png"
+            test -s "app_build/assets/emoji/$name.png"
           done
           curl --fail --location "https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/LICENSE" -o app_build/assets/emoji/LICENSE
           printf '  assets:\n    - assets/fonts/\n    - assets/emoji/\n' >> app_build/pubspec.yaml
