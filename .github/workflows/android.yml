@@ -55,7 +55,7 @@ jobs:
           done
           curl --fail --location "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/OFL.txt" -o app_build/assets/fonts/OFL.txt
           mkdir -p app_build/assets/emoji
-          for pair in 'Briefcase:briefcase' 'Money with wings:money_with_wings' 'Shopping cart:shopping_cart' 'Gear:gear' 'Taxi:taxi' 'House:house' 'Books:books' 'Hamburger:hamburger' 'Package:package'; do
+          for pair in 'Briefcase:briefcase' 'Money with wings:money_with_wings' 'Shopping cart:shopping_cart' 'Gear:gear' 'Taxi:taxi' 'House:house' 'Books:books' 'Hamburger:hamburger' 'Package:package' 'Globe with meridians:globe_with_meridians' 'Currency exchange:currency_exchange' 'Money bag:money_bag' 'Label:label' 'Cloud:cloud' 'Locked:locked' 'Key:key' 'Speech balloon:speech_balloon' 'Bar chart:bar_chart' 'Outbox tray:outbox_tray' 'Floppy disk:floppy_disk' 'Counterclockwise arrows button:counterclockwise_arrows_button' 'Shield:shield'; do
             folder="${pair%%:*}"
             name="${pair##*:}"
             folder="${folder// /%20}"
