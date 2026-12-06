@@ -9,7 +9,7 @@ on:
         required: false
         type: string
       emoji_font_sha256:
-        description: 'SHA-256 of the font (required with URL)'
+        description: 'SHA-256 of the font (optional; recommended)'
         required: false
         type: string
 permissions:
@@ -64,9 +64,13 @@ jobs:
           mkdir -p app_build/assets/fonts
           if [ -n "$EMOJI_FONT_URL" ]; then
             [[ "$EMOJI_FONT_URL" == https://* ]]
-            [[ "$EMOJI_FONT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
             curl --fail --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 80000000 "$EMOJI_FONT_URL" -o app_build/assets/fonts/MoliyaEmoji.ttf
-            printf '%s  %s\n' "$EMOJI_FONT_SHA256" app_build/assets/fonts/MoliyaEmoji.ttf | sha256sum -c -
+            if [ -n "$EMOJI_FONT_SHA256" ]; then
+              [[ "$EMOJI_FONT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+              printf '%s  %s\n' "$EMOJI_FONT_SHA256" app_build/assets/fonts/MoliyaEmoji.ttf | sha256sum -c -
+            else
+              echo "::warning::External font checksum not supplied"
+            fi
           elif [ -f assets/fonts/MoliyaEmoji.ttf ]; then
             cp assets/fonts/MoliyaEmoji.ttf app_build/assets/fonts/MoliyaEmoji.ttf
             echo "Custom emoji font included"
