@@ -318,7 +318,9 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  final user=FirebaseAuth.instance.currentUser;
  if(user==null){message=tr('Avval Google hisobiga kiring','Sign in with Google first','Сначала войдите через Google');}
  else{
- final ref=FirebaseFirestore.instance.collection('users').doc(user.uid).collection('diagnostics').doc();
+ final account=FirebaseFirestore.instance.collection('users').doc(user.uid);
+ await account.set({'schemaVersion':1},SetOptions(merge:true)).timeout(const Duration(seconds:15));
+ final ref=account.collection('diagnostics').doc();
  try{
  await ref.set({'test':true}).timeout(const Duration(seconds:15));
  final result=await ref.get(const GetOptions(source:Source.server)).timeout(const Duration(seconds:15));
