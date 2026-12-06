@@ -80,7 +80,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  if(raw!=null){final d=jsonDecode(raw);tx=List<Map<String,dynamic>>.from(d['tx']);goals=List<Map<String,dynamic>>.from(d['goals']);theme=d['theme']??0;order=List<int>.from(d['order']??[0,1,2,3,4]);hidden=List<int>.from(d['hidden']??[]);}
  else {goals=[];}
  }catch(_){ } }
- void save(){widget.prefs.setString('data',jsonEncode({'tx':tx,'goals':goals,'theme':theme,'order':order,'hidden':hidden}));}
+ void save(){widget.prefs.setString('data',jsonEncode({'tx':tx,'goals':goals,'theme':theme,'order':order,'hidden':hidden,'syncPending':true,'localRevision':DateTime.now().microsecondsSinceEpoch}));}
  void change(VoidCallback f){setState(f);save();}
  num sum(List<Map<String,dynamic>> a,String type)=>a.where((t)=>t['type']==type).fold<num>(0,(v,t)=>v+(t['amount'] as num));
  List<Map<String,dynamic>> get filtered{
