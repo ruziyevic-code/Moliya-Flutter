@@ -92,6 +92,22 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  cloudRetryTimer?.cancel();
  cloudRetryTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted)unawaited(flushCloudSave());});
  }
+ // Read-only restore preparation; no local data is overwritten here.
+ Future<Map<String,dynamic>?> readCloudRestoreCandidate(String uid) async {
+ if(!cloudTransportEnabled||Firebase.apps.isEmpty)return null;
+ final user=FirebaseAuth.instance.currentUser;
+ if(user==null||user.uid!=uid)throw StateError('Account mismatch');
+ final doc=await FirebaseFirestore.instance.collection('users').doc(uid).get(const GetOptions(source:Source.server)).timeout(const Duration(seconds:15));
+ if(FirebaseAuth.instance.currentUser?.uid!=uid)throw StateError('Account changed');
+ final data=doc.data();
+ if(data==null||data['snapshot']==null)return null;
+ final revision=data['revision'];
+ final snapshot=data['snapshot'];
+ if(revision is! int||revision<1||snapshot is! Map)throw StateError('Invalid cloud record');
+ final candidate=Map<String,dynamic>.from(snapshot);
+ if(candidate['tx'] is! List||candidate['goals'] is! List||!currencyCodes.contains(candidate['currency']))throw StateError('Invalid snapshot');
+ return {'revision':revision,'snapshot':candidate};
+ }
  Future<void> flushCloudSave() async {
  if(!cloudTransportEnabled||cloudWriteBusy||Firebase.apps.isEmpty)return;
  final user=FirebaseAuth.instance.currentUser;
