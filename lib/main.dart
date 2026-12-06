@@ -313,6 +313,22 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  }
 
  Widget settingsIcon(BuildContext c,String asset,String fallback)=>Container(width:46,height:46,decoration:BoxDecoration(shape:BoxShape.circle,color:Theme.of(c).colorScheme.onSurface.withAlpha(12)),alignment:Alignment.center,child:Image.asset('assets/emoji/$asset.png',width:28,height:28,errorBuilder:(_,__,___)=>Text(fallback,style:const TextStyle(fontSize:25))));
+ // Compare-and-set helper for future cloud sync. Not called until account
+ // isolation, restore validation and cloud consent are implemented.
+ Future<int> writeCloudRevision(String uid,int expected,Map<String,dynamic> snapshot) async {
+ final user=FirebaseAuth.instance.currentUser;
+ if(user==null||user.uid!=uid||!user.providerData.any((p)=>p.providerId=='google.com'))throw StateError('Account mismatch');
+ final ref=FirebaseFirestore.instance.collection('users').doc(uid);
+ return FirebaseFirestore.instance.runTransaction<int>((transaction) async {
+ final current=await transaction.get(ref);
+ if(FirebaseAuth.instance.currentUser?.uid!=uid)throw StateError('Account changed');
+ final revision=current.data()?['revision']??0;
+ if(revision!=expected)throw StateError('Cloud revision conflict');
+ final next=expected+1;
+ transaction.set(ref,{'revision':next,'snapshot':snapshot,'updatedAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
+ return next;
+ });
+ }
  Future<void> testCloud(BuildContext c)async{
  String message;
  try{
