@@ -25,6 +25,8 @@ jobs:
           cp lib/main.dart app_build/lib/main.dart
           sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' app_build/android/app/src/main/AndroidManifest.xml
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' app_build/android/app/build.gradle.kts
+          sed -i 's/FlutterActivity/FlutterFragmentActivity/g' app_build/android/app/src/main/kotlin/uz/moliya/moliya/MainActivity.kt
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.USE_BIOMETRIC" />' app_build/android/app/src/main/AndroidManifest.xml
           rm -f app_build/test/widget_test.dart
           sed -i 's/android:label="moliya"/android:label="Moliya"/' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/android/app/src/main/res/drawable
