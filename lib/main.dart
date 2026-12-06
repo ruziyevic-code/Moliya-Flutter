@@ -538,3 +538,5 @@ class _PinPadState extends State<_PinPad>{
 }
 
 class _PinDeletePainter extends CustomPainter{const _PinDeletePainter();@override void paint(Canvas c,Size s){final p=Path()..moveTo(0,s.height/2)..lineTo(11,2)..quadraticBezierTo(13,0,16,0)..lineTo(s.width-5,0)..quadraticBezierTo(s.width,0,s.width,5)..lineTo(s.width,s.height-5)..quadraticBezierTo(s.width,s.height,s.width-5,s.height)..lineTo(16,s.height)..quadraticBezierTo(13,s.height,11,s.height-2)..close();c.drawPath(p,Paint()..color=Colors.white);final ink=Paint()..color=Colors.black..strokeWidth=1.7..strokeCap=StrokeCap.round;c.drawLine(Offset(18,6),Offset(29,s.height-6),ink);c.drawLine(Offset(29,6),Offset(18,s.height-6),ink);}@override bool shouldRepaint(covariant CustomPainter oldDelegate)=>false;}
+
+// Release build trigger: versioned APK packaging.
