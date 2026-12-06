@@ -11,6 +11,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'dart:convert';
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, PlatformDispatcher;
 import 'package:flutter/material.dart';
@@ -49,10 +50,12 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  String lockLabel(int n)=>n==0?tr('Darhol','Immediately','Сразу'):n==60?tr('1 soatdan keyin','After 1 hour','Через 1 час'):tr('$n daqiqadan keyin','After $n min','Через $n мин');
  Future<void> chooseLockDelay(BuildContext c)async{final v=await showDialog<int>(context:c,builder:(d)=>SimpleDialog(title:Text(tr('Avtomatik qulflash','Auto lock','Автоблокировка')),children:[for(final n in [0,1,5,10,15,30,60]) RadioListTile<int>(value:n,groupValue:lockMinutes,title:Text(lockLabel(n)),onChanged:(v)=>Navigator.pop(d,v))]));if(v!=null&&mounted){await widget.prefs.setInt('lock_minutes',v);if(mounted)setState((){});}}
  @override void didChangeAppLifecycleState(AppLifecycleState state){
+ if(state==AppLifecycleState.resumed){startCloudRetry();unawaited(flushCloudSave());}
+ if(state==AppLifecycleState.paused){cloudRetryTimer?.cancel();}
  if(state==AppLifecycleState.paused&&pin!=null&&!locked&&!pinBusy){backgroundClock..reset()..start();}
  if(state==AppLifecycleState.resumed&&backgroundClock.isRunning){backgroundClock.stop();if(pin!=null&&!locked&&backgroundClock.elapsed>=Duration(minutes:lockMinutes)&&mounted){navKey.currentState?.popUntil((r)=>r.isFirst);setState((){locked=true;autoPrompted=false;addOpen=false;});}backgroundClock.reset();}
  }
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);super.dispose();}
+ @override void dispose(){cloudRetryTimer?.cancel();WidgetsBinding.instance.removeObserver(this);super.dispose();}
  Future<void> resetAttempts()async{await secure.delete(key:'pin_retry');await secure.delete(key:'pin_failures');failures=0;retryAt=null;}
  Future<bool> verifyPin(String value)async{if(retryAt!=null&&DateTime.now().isBefore(retryAt!))return false;if(value==pin){await resetAttempts();return true;}failures++;if(failures>=3){retryAt=DateTime.now().add(const Duration(seconds:30));await secure.write(key:'pin_retry',value:retryAt!.toIso8601String());failures=0;}await secure.write(key:'pin_failures',value:failures.toString());return false;}
  Future<bool> authenticateDevice({bool biometricOnly=true})async{try{return await biometrics.authenticate(localizedReason:tr('Shaxsingizni tasdiqlang','Verify your identity','Подтвердите личность'),options:AuthenticationOptions(biometricOnly:biometricOnly,stickyAuth:false));}catch(_){return false;}}
@@ -83,6 +86,12 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  // Cloud transport stays disabled until consent, restore and deployed rules are verified.
  static const bool cloudTransportEnabled=false;
  bool cloudWriteBusy=false;
+ Timer? cloudRetryTimer;
+ void startCloudRetry(){
+ if(!cloudTransportEnabled)return;
+ cloudRetryTimer?.cancel();
+ cloudRetryTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted)unawaited(flushCloudSave());});
+ }
  Future<void> flushCloudSave() async {
  if(!cloudTransportEnabled||cloudWriteBusy||Firebase.apps.isEmpty)return;
  final user=FirebaseAuth.instance.currentUser;
@@ -108,6 +117,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  }
  void save() async {
  await widget.prefs.setString('data',jsonEncode({'tx':tx,'goals':goals,'theme':theme,'order':order,'hidden':hidden,'currency':currency,'syncPending':true,'localRevision':DateTime.now().microsecondsSinceEpoch}));
+ startCloudRetry();
  await flushCloudSave();
  }
  void change(VoidCallback f){setState(f);save();}
