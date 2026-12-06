@@ -240,22 +240,26 @@ class _MoliyaState extends State<Moliya>{
  if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(message)));
  }
  Future<void> backupData(BuildContext c)async{
- await Clipboard.setData(ClipboardData(text:jsonEncode({'format':'moliya-backup-v1','tx':tx,'goals':goals})));
- if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr('Zaxira nusxalandi. Uni xavfsiz joyda saqlang.','Backup copied. Keep it somewhere safe.','Резервная копия скопирована. Храните её безопасно.'))));
+ final ok=await showDialog<bool>(context:c,builder:(d)=>AlertDialog(title:Text(tr('Zaxira nusxasi','Backup','Резервная копия')),content:Text(tr('Nusxada shaxsiy moliyaviy ma’lumotlar bor. Bu shifrlanmagan matn. Uni faqat xavfsiz joyda saqlang.','The backup contains private financial data in unencrypted text. Store it securely.','Копия содержит личные финансовые данные без шифрования. Храните её безопасно.')),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Bekor qilish','Cancel','Отмена'))),TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Nusxalash','Copy','Копировать')))]));
+ if(ok!=true||!c.mounted)return;
+ await Clipboard.setData(ClipboardData(text:jsonEncode({'format':'moliya-backup-v2','currency':currency,'tx':tx,'goals':goals})));
+ if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr('Zaxira nusxalandi','Backup copied','Копия создана'))));
  }
  Future<void> restoreData(BuildContext c)async{
  try{
  final raw=(await Clipboard.getData(Clipboard.kTextPlain))?.text;
- if(raw==null)throw const FormatException();
+ if(raw==null||raw.length>10000000)throw const FormatException();
  final d=jsonDecode(raw);
- if(d is! Map||d['format']!='moliya-backup-v1')throw const FormatException();
+ if(d is! Map||!['moliya-backup-v1','moliya-backup-v2'].contains(d['format']))throw const FormatException();
+ final code=d['format']=='moliya-backup-v1'?'UZS':d['currency'];
+ if(code is! String||!currencyCodes.contains(code))throw const FormatException();
  final a=List<Map<String,dynamic>>.from(d['tx']);
  final b=List<Map<String,dynamic>>.from(d['goals']);
- for(final t in a){if(t['amount'] is! num||t['amount']<=0||!['in','out'].contains(t['type'])||t['date'] is! String||DateTime.tryParse(t['date'])==null||t['category'] is! String)throw const FormatException();}
- for(final g in b){if(g['name'] is! String||g['target'] is! num||g['target']<=0||g['saved'] is! num||g['saved']<0)throw const FormatException();}
+ for(final t in a){if(t['amount'] is! num||!t['amount'].isFinite||t['amount']<=0||!['in','out'].contains(t['type'])||t['date'] is! String||DateTime.tryParse(t['date'])==null||t['cat'] is! String||(t['note']!=null&&t['note'] is! String))throw const FormatException();}
+ for(final g in b){if(g['name'] is! String||g['target'] is! num||!g['target'].isFinite||g['target']<=0||g['saved'] is! num||!g['saved'].isFinite||g['saved']<0||g['emoji'] is! String)throw const FormatException();}
  if(!c.mounted)return;
- final ok=await showDialog<bool>(context:c,builder:(d)=>AlertDialog(title:Text(tr('Zaxirani tiklash','Restore backup','Восстановить копию')),content:Text(tr('Hozirgi operatsiyalar va maqsadlar almashtiriladi.','Current transactions and goals will be replaced.','Текущие операции и цели будут заменены.')),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Bekor qilish','Cancel','Отмена'))),TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Tiklash','Restore','Восстановить')))]));
- if(ok==true&&mounted)change((){tx=a;goals=b;});
+ final ok=await showDialog<bool>(context:c,builder:(d)=>AlertDialog(title:Text(tr('Zaxirani tiklash','Restore backup','Восстановить копию')),content:Text(tr('Hozirgi operatsiyalar va maqsadlar almashtiriladi.','Current transactions and goals will be replaced.','Текущие операции и цели будут заменены.')+'\n'+code+' • '+a.length.toString()+' / '+b.length.toString()),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Bekor qilish','Cancel','Отмена'))),TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Tiklash','Restore','Восстановить')))]));
+ if(ok==true&&mounted){await widget.prefs.setString('currency',code);if(!mounted)return;change((){tx=a;goals=b;currency=code;});if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr('Zaxira tiklandi','Backup restored','Копия восстановлена'))));}
  }catch(_){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr('Zaxira formati noto‘g‘ri','Invalid backup format','Неверный формат копии'))));}
  }
  Future<void> exportData(BuildContext c)async{
