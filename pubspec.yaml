@@ -8,6 +8,8 @@ dependencies:
   flutter:
     sdk: flutter
   local_auth: ^2.3.0
+  flutter_localizations:
+    sdk: flutter
   flutter_secure_storage: ^9.2.4
   excel: ^4.0.6
   share_plus: ^10.1.4
