@@ -189,6 +189,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  line(tr('🚕 Transport','🚕 Transport','🚕 Транспорт'),'${(30*t).round()}%',Colors.blue),
  line(tr('🏠 Uy','🏠 Home','🏠 Дом'),'${(20*t).round()}%',Colors.orange),
  ]else...[
+ Row(mainAxisAlignment:MainAxisAlignment.center,children:[Transform.scale(scale:1-.12*math.sin(math.pi*(t*4).clamp(0.0,1.0)),child:Container(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),decoration:BoxDecoration(color:green.withAlpha(35),borderRadius:BorderRadius.circular(20)),child:Row(mainAxisSize:MainAxisSize.min,children:[Icon(t>.25?Icons.check:Icons.add,size:16,color:green),const SizedBox(width:5),Text(tr('Maqsad qo‘shish','Add goal','Добавить цель'),style:TextStyle(color:green,fontSize:11))])))]),const SizedBox(height:8),
  Row(children:[Transform.scale(scale:Curves.easeOutBack.transform((t*2).clamp(0.0,1.0).toDouble()),child:const Text('💻',style:TextStyle(fontSize:32))),const SizedBox(width:10),Expanded(child:Text(tr('Noutbuk','Laptop','Ноутбук'),style:const TextStyle(fontWeight:FontWeight.w700,fontSize:18))),Text('${(65*t).round()}%',style:TextStyle(color:green,fontWeight:FontWeight.w800))]),
  const SizedBox(height:12),
  Text(amount(1300000),style:const TextStyle(fontSize:30,fontWeight:FontWeight.w900)),
