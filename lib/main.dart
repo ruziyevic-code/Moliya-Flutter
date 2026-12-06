@@ -304,6 +304,10 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  }
  Future<void> loginSheet(BuildContext c,{bool returning=false})async{
  bool busy=false;
+ final overlay=Overlay.of(c,rootOverlay:true);
+ final blur=OverlayEntry(builder:(_)=>Positioned.fill(child:IgnorePointer(child:ClipRect(child:BackdropFilter(filter:ImageFilter.blur(sigmaX:8,sigmaY:8),child:const SizedBox.expand())))));
+ overlay.insert(blur);
+ try{
  await showModalBottomSheet<void>(context:c,showDragHandle:true,builder:(d)=>StatefulBuilder(builder:(d,local)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,children:[
  Row(children:[Expanded(child:Text(account!=null?tr('Hisob','Account','Аккаунт'):returning?tr('Hisobingizga kirish','Sign in to your account','Вход в аккаунт'):tr('Salom, xush kelibsiz 👋','Hello, welcome 👋','Здравствуйте 👋'),style:const TextStyle(fontSize:25,fontWeight:FontWeight.w800))),IconButton(onPressed:busy?null:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
  if(account!=null)...[
@@ -319,19 +323,20 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  },child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[if(busy)const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2))else CustomPaint(size:const Size(23,23),painter:_IntroGoogle()),const SizedBox(width:12),Flexible(child:Text(tr('Google bilan davom etish','Continue with Google','Продолжить с Google')))])),
  if(!returning)TextButton(onPressed:busy?null:(){Navigator.pop(d);if(!welcomeDone)finishWelcome();},child:Text(tr('Hisobsiz davom etish','Continue without account','Продолжить без аккаунта')))
  ]
- ])))));}
+ ]))))); }finally{blur.remove();} }
+ int introDirection=1;
  Widget welcome(BuildContext c){
  final fg=Theme.of(c).colorScheme.onSurface;
  final titles=[tr('Pulingizni boshqaring','Manage your money','Управляйте деньгами'),tr('Xarajatlaringizni tahlil qiling','Understand your spending','Анализируйте расходы'),tr('Maqsadlaringizga erishing','Reach your goals','Достигайте целей')];
  final subtitles=[tr('Daromad, xarajat va umumiy balans bir joyda.','Income, expenses and balance in one place.','Доходы, расходы и баланс в одном месте.'),tr('Pul qayerga ketayotganini toifalar va foizlar orqali bilib oling.','See where your money goes with categories and percentages.','Узнайте, куда уходят деньги, по категориям и процентам.'),tr('Maqsad belgilang, pul yig‘ing va qancha mablag‘ qolganini kuzating.','Set a target, save money and track how much is left.','Поставьте цель, копите деньги и следите за остатком.')];
  return Scaffold(body:SafeArea(child:Padding(padding:const EdgeInsets.all(24),child:Column(children:[
- Row(children:[if(introIndex>0)IconButton(onPressed:()=>setState(()=>introIndex--),icon:const Icon(Icons.arrow_back)),const Spacer(),PopupMenuButton<int>(tooltip:tr('Til','Language','Язык'),onSelected:(i){setState(()=>lang=i);widget.prefs.setInt('introLang',i);},shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),itemBuilder:(_)=>List.generate(3,(i)=>PopupMenuItem(value:i,child:Row(children:[Text(['🇺🇿','🇬🇧','🇷🇺'][i]),const SizedBox(width:10),Expanded(child:Text(['O‘zbekcha','English','Русский'][i])),if(lang==i)Icon(Icons.check,size:18,color:green)]))),child:Padding(padding:const EdgeInsets.all(8),child:Row(children:[Text(['🇺🇿  UZ','🇬🇧  EN','🇷🇺  RU'][lang],style:const TextStyle(fontWeight:FontWeight.w600)),const Icon(Icons.keyboard_arrow_down,size:18)])))]),
- Expanded(child:Center(child:SingleChildScrollView(child:AnimatedSwitcher(duration:const Duration(milliseconds:450),switchInCurve:Curves.easeOutCubic,switchOutCurve:Curves.easeInCubic,transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(.08,0),end:Offset.zero).animate(animation),child:child)),child:Column(key:ValueKey('$introIndex-$lang'),children:[
+ Row(children:[if(introIndex>0)IconButton(onPressed:()=>setState((){introDirection=-1;introIndex--;}),icon:const Icon(Icons.arrow_back)),const Spacer(),PopupMenuButton<int>(tooltip:tr('Til','Language','Язык'),onSelected:(i){setState(()=>lang=i);widget.prefs.setInt('introLang',i);},shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),itemBuilder:(_)=>List.generate(3,(i)=>PopupMenuItem(value:i,child:Row(children:[Text(['🇺🇿','🇬🇧','🇷🇺'][i]),const SizedBox(width:10),Expanded(child:Text(['O‘zbekcha','English','Русский'][i])),if(lang==i)Icon(Icons.check,size:18,color:green)]))),child:Padding(padding:const EdgeInsets.all(8),child:Row(children:[Text(['🇺🇿  UZ','🇬🇧  EN','🇷🇺  RU'][lang],style:const TextStyle(fontWeight:FontWeight.w600)),const Icon(Icons.keyboard_arrow_down,size:18)])))]),
+ Expanded(child:Center(child:SingleChildScrollView(child:AnimatedSwitcher(duration:const Duration(milliseconds:450),switchInCurve:Curves.easeOutCubic,switchOutCurve:Curves.easeInCubic,transitionBuilder:(child,animation)=>_IntroSlide(key:child.key,animation:animation,index:int.parse((child.key as ValueKey<String>).value.split('-').first),currentIndex:()=>introIndex,direction:()=>introDirection,child:child),child:Column(key:ValueKey('$introIndex-$lang'),children:[
  Text('Moliya.',style:TextStyle(fontSize:48,fontWeight:FontWeight.w900,letterSpacing:-2,color:fg)),const SizedBox(height:20),introCard(c),
  const SizedBox(height:20),Text(titles[introIndex],textAlign:TextAlign.center,style:const TextStyle(fontSize:23,fontWeight:FontWeight.w800)),const SizedBox(height:8),Text(subtitles[introIndex],textAlign:TextAlign.center,style:const TextStyle(color:Colors.grey))
  ]))))),
  Row(mainAxisAlignment:MainAxisAlignment.center,children:List.generate(3,(i)=>AnimatedContainer(duration:const Duration(milliseconds:200),margin:const EdgeInsets.all(3),width:i==introIndex?22:6,height:6,decoration:BoxDecoration(color:i==introIndex?red:Colors.grey.withAlpha(90),borderRadius:BorderRadius.circular(8))))),
- const SizedBox(height:16),SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:fg,foregroundColor:Theme.of(c).scaffoldBackgroundColor),onPressed:()=>introIndex==2?loginSheet(c):setState(()=>introIndex++),child:Text(introIndex==0?tr('Boshlaymiz →','Get started →','Начнём →'):introIndex==2?tr('Ro‘yxatdan o‘tish','Create account','Регистрация'):tr('Davom etish →','Continue →','Продолжить →'),style:const TextStyle(fontWeight:FontWeight.w700)))),
+ const SizedBox(height:16),SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:fg,foregroundColor:Theme.of(c).scaffoldBackgroundColor),onPressed:()=>introIndex==2?loginSheet(c):setState((){introDirection=1;introIndex++;}),child:Text(introIndex==0?tr('Boshlaymiz →','Get started →','Начнём →'):introIndex==2?tr('Ro‘yxatdan o‘tish','Create account','Регистрация'):tr('Davom etish →','Continue →','Продолжить →'),style:const TextStyle(fontWeight:FontWeight.w700)))),
  if(introIndex==2)...[const SizedBox(height:8),SizedBox(width:double.infinity,child:OutlinedButton(onPressed:()=>loginSheet(c,returning:true),child:Text(tr('Kirish','Sign in','Войти'))))]else TextButton(onPressed:()=>loginSheet(c,returning:true),child:Text(tr('Kirish','Sign in','Войти'),style:TextStyle(color:red))),
  TextButton(onPressed:finishWelcome,child:Text(tr('Hisobsiz davom etish','Continue without account','Продолжить без аккаунта'),style:const TextStyle(color:Colors.grey,fontSize:12)))
  ]))));}
@@ -653,3 +658,13 @@ class _PinPadState extends State<_PinPad>{
 class _PinDeletePainter extends CustomPainter{const _PinDeletePainter();@override void paint(Canvas c,Size s){final p=Path()..moveTo(0,s.height/2)..lineTo(11,2)..quadraticBezierTo(13,0,16,0)..lineTo(s.width-5,0)..quadraticBezierTo(s.width,0,s.width,5)..lineTo(s.width,s.height-5)..quadraticBezierTo(s.width,s.height,s.width-5,s.height)..lineTo(16,s.height)..quadraticBezierTo(13,s.height,11,s.height-2)..close();c.drawPath(p,Paint()..color=Colors.white);final ink=Paint()..color=Colors.black..strokeWidth=1.7..strokeCap=StrokeCap.round;c.drawLine(Offset(18,6),Offset(29,s.height-6),ink);c.drawLine(Offset(29,6),Offset(18,s.height-6),ink);}@override bool shouldRepaint(covariant CustomPainter oldDelegate)=>false;}
 
 // Release build trigger: versioned APK packaging.
+
+class _IntroSlide extends StatelessWidget {
+ const _IntroSlide({super.key,required this.animation,required this.index,required this.currentIndex,required this.direction,required this.child});
+ final Animation<double> animation;
+ final int index;
+ final int Function() currentIndex;
+ final int Function() direction;
+ final Widget child;
+ @override Widget build(BuildContext context)=>AnimatedBuilder(animation:animation,child:child,builder:(context,content){final current=currentIndex();final direction=index==current?this.direction().toDouble():index<current?-1.0:1.0;return Opacity(opacity:animation.value.clamp(0.0,1.0).toDouble(),child:FractionalTranslation(translation:Offset(direction*(1-animation.value)*.12,0),child:content));});
+}
