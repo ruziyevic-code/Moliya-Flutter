@@ -321,7 +321,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  },child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[if(busy)const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2))else CustomPaint(size:const Size(23,23),painter:_IntroGoogle()),const SizedBox(width:12),Flexible(child:Text(tr('Google bilan davom etish','Continue with Google','Продолжить с Google')))])),
  if(!returning)TextButton(onPressed:busy?null:(){Navigator.pop(d);if(!welcomeDone)finishWelcome();},child:Text(tr('Hisobsiz davom etish','Continue without account','Продолжить без аккаунта')))
  ]
- ])))))]))) ]),transitionBuilder:(context,animation,secondaryAnimation,child)=>FadeTransition(opacity:animation,child:child)); }
+ ]))))]))) ]),transitionBuilder:(context,animation,secondaryAnimation,child)=>FadeTransition(opacity:animation,child:child)); }
  int introDirection=1;
  Widget welcome(BuildContext c){
  final fg=Theme.of(c).colorScheme.onSurface;
