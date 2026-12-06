@@ -306,11 +306,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  }
  Future<void> loginSheet(BuildContext c,{bool returning=false})async{
  bool busy=false;
- final overlay=Overlay.of(c,rootOverlay:true);
- final blur=OverlayEntry(builder:(_)=>Positioned.fill(child:IgnorePointer(child:ClipRect(child:BackdropFilter(filter:ImageFilter.blur(sigmaX:8,sigmaY:8),child:const SizedBox.expand())))));
- overlay.insert(blur);
- try{
- await showModalBottomSheet<void>(context:c,showDragHandle:true,builder:(d)=>StatefulBuilder(builder:(d,local)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+ await showGeneralDialog<void>(context:c,barrierDismissible:true,barrierLabel:MaterialLocalizations.of(c).modalBarrierDismissLabel,barrierColor:Colors.transparent,transitionDuration:const Duration(milliseconds:280),pageBuilder:(context,animation,secondaryAnimation)=>Stack(children:[Positioned.fill(child:GestureDetector(onTap:()=>Navigator.of(context).pop(),child:ClipRect(child:BackdropFilter(filter:ImageFilter.blur(sigmaX:8,sigmaY:8),child:ColoredBox(color:Colors.black.withAlpha(90)))))),Align(alignment:Alignment.bottomCenter,child:Material(color:Theme.of(context).colorScheme.surface,borderRadius:const BorderRadius.vertical(top:Radius.circular(28)),clipBehavior:Clip.antiAlias,child:Column(mainAxisSize:MainAxisSize.min,children:[const SizedBox(height:16),Container(width:32,height:4,decoration:BoxDecoration(color:Colors.grey,borderRadius:BorderRadius.circular(4))),const SizedBox(height:12),StatefulBuilder(builder:(d,local)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,children:[
  Row(children:[Expanded(child:Text(account!=null?tr('Hisob','Account','Аккаунт'):returning?tr('Hisobingizga kirish','Sign in to your account','Вход в аккаунт'):tr('Salom, xush kelibsiz 👋','Hello, welcome 👋','Здравствуйте 👋'),style:const TextStyle(fontSize:25,fontWeight:FontWeight.w800))),IconButton(onPressed:busy?null:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
  if(account!=null)...[
  const Icon(Icons.account_circle,size:48),Text(account?.displayName??''),Text(account?.email??''),
@@ -325,7 +321,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  },child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[if(busy)const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2))else CustomPaint(size:const Size(23,23),painter:_IntroGoogle()),const SizedBox(width:12),Flexible(child:Text(tr('Google bilan davom etish','Continue with Google','Продолжить с Google')))])),
  if(!returning)TextButton(onPressed:busy?null:(){Navigator.pop(d);if(!welcomeDone)finishWelcome();},child:Text(tr('Hisobsiz davom etish','Continue without account','Продолжить без аккаунта')))
  ]
- ]))))); }finally{blur.remove();} }
+ ])))))]))) ]),transitionBuilder:(context,animation,secondaryAnimation,child)=>FadeTransition(opacity:animation,child:child)); }
  int introDirection=1;
  Widget welcome(BuildContext c){
  final fg=Theme.of(c).colorScheme.onSurface;
