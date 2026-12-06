@@ -80,7 +80,36 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  if(raw!=null){final d=jsonDecode(raw);tx=List<Map<String,dynamic>>.from(d['tx']);goals=List<Map<String,dynamic>>.from(d['goals']);theme=d['theme']??0;order=List<int>.from(d['order']??[0,1,2,3,4]);hidden=List<int>.from(d['hidden']??[]);}
  else {goals=[];}
  }catch(_){ } }
- void save(){widget.prefs.setString('data',jsonEncode({'tx':tx,'goals':goals,'theme':theme,'order':order,'hidden':hidden,'syncPending':true,'localRevision':DateTime.now().microsecondsSinceEpoch}));}
+ // Cloud transport stays disabled until consent, restore and deployed rules are verified.
+ static const bool cloudTransportEnabled=false;
+ bool cloudWriteBusy=false;
+ Future<void> flushCloudSave() async {
+ if(!cloudTransportEnabled||cloudWriteBusy||Firebase.apps.isEmpty)return;
+ final user=FirebaseAuth.instance.currentUser;
+ if(user==null)return;
+ final prefs=widget.prefs;
+ final uid=user.uid;
+ if(prefs.getString('cloudOwner')!=uid)return;
+ final expected=prefs.getInt('cloudRevision:$uid');
+ final raw=prefs.getString('data');
+ if(expected==null||raw==null)return;
+ final snapshot=Map<String,dynamic>.from(jsonDecode(raw) as Map);
+ if(snapshot['syncPending']!=true)return;
+ cloudWriteBusy=true;
+ try{
+ final next=await writeCloudRevision(uid,expected,snapshot);
+ await prefs.setInt('cloudRevision:$uid',next);
+ if(prefs.getString('data')==raw&&FirebaseAuth.instance.currentUser?.uid==uid){
+ snapshot['syncPending']=false;
+ await prefs.setString('data',jsonEncode(snapshot));
+ }
+ }catch(_){/* Preserve pending local data on failure or conflict. */}
+ finally{cloudWriteBusy=false;}
+ }
+ void save() async {
+ await widget.prefs.setString('data',jsonEncode({'tx':tx,'goals':goals,'theme':theme,'order':order,'hidden':hidden,'currency':currency,'syncPending':true,'localRevision':DateTime.now().microsecondsSinceEpoch}));
+ await flushCloudSave();
+ }
  void change(VoidCallback f){setState(f);save();}
  num sum(List<Map<String,dynamic>> a,String type)=>a.where((t)=>t['type']==type).fold<num>(0,(v,t)=>v+(t['amount'] as num));
  List<Map<String,dynamic>> get filtered{
