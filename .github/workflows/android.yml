@@ -44,6 +44,29 @@ jobs:
           rm -f app_build/test/widget_test.dart
           sed -i 's/android:label="moliya"/android:label="Moliya"/' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/android/app/src/main/res/drawable
+          cat > app_build/android/app/src/main/res/drawable/moliya_notification.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="#FFFFFF" android:pathData="M3,5H21V19H3Z M5,7V17H19V7Z M14,10H21V14H14Z" android:fillType="evenOdd"/>
+          </vector>
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('app_build/android/app/src/main/AndroidManifest.xml')
+          s=p.read_text().replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <application',1)
+          s=s.replace('</application>', '''<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+              <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                  </intent-filter>
+              </receiver>
+          </application>''')
+          p.write_text(s)
+          p=Path('app_build/android/app/build.gradle.kts')
+          s=p.read_text().replace('compileOptions {','compileOptions {\n        isCoreLibraryDesugaringEnabled = true',1)
+          s+='\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+          p.write_text(s)
+          PY
           cat > app_build/android/app/src/main/res/drawable/moliya_icon.xml <<'EOF'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
             <path android:pathData="M0,0H108V108H0Z">
