@@ -44,6 +44,10 @@ jobs:
           rm -f app_build/test/widget_test.dart
           sed -i 's/android:label="moliya"/android:label="Moliya"/' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/android/app/src/main/res/drawable
+          mkdir -p app_build/android/app/src/main/res/raw
+          cat > app_build/android/app/src/main/res/raw/moliya_keep.xml <<'EOF'
+          <resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/moliya_notification" />
+          EOF
           cat > app_build/android/app/src/main/res/drawable/moliya_notification.xml <<'EOF'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
             <path android:fillColor="#FFFFFF" android:pathData="M3,5H21V19H3Z M5,7V17H19V7Z M14,10H21V14H14Z" android:fillType="evenOdd"/>
@@ -173,6 +177,8 @@ jobs:
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging "$APK" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|native-code:)'
           "$AAPT" dump badging "$APK" | grep -q "package: name='uz.moliya.moliya'"
+          "$AAPT" dump resources "$APK" > "$RUNNER_TEMP/moliya-resources.txt"
+          grep -q 'drawable/moliya_notification' "$RUNNER_TEMP/moliya-resources.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: Moliya-V${{ github.run_number }}-APK
