@@ -416,7 +416,9 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  final allowed=await android?.requestNotificationsPermission();
  if(allowed==false)throw StateError('Notification permission denied');
  tzdata.initializeTimeZones();
- tz.setLocalLocation(tz.getLocation(await FlutterTimezone.getLocalTimezone()));
+ final zoneName=await FlutterTimezone.getLocalTimezone();
+ try{tz.setLocalLocation(tz.getLocation(zoneName));}
+ catch(_){if(zoneName=='Asia/Tashkent'||zoneName=='Asia/Samarkand'||zoneName=='Asia/Tashkent Standard Time'){tz.setLocalLocation(tz.getLocation('Asia/Tashkent'));}else{rethrow;}}
  final now=tz.TZDateTime.now(tz.local);
  var next=tz.TZDateTime(tz.local,now.year,now.month,now.day,time.hour,time.minute);
  if(!next.isAfter(now))next=tz.TZDateTime(tz.local,now.year,now.month,now.day+1,time.hour,time.minute);
@@ -425,7 +427,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  await widget.prefs.setInt('reminderHour',time.hour);
  await widget.prefs.setInt('reminderMinute',time.minute);
  await widget.prefs.setBool('reminderEnabled',enabled);
- }catch(_){recordDiagnostic(widget.prefs,'reminder');if(mounted)navKey.currentState?.overlay?.context.findAncestorStateOfType<ScaffoldMessengerState>()?.showSnackBar(SnackBar(content:Text(tr('Bildirishnomani sozlab bo‘lmadi','Could not set reminder','Не удалось настроить напоминание'))));}
+ }catch(e){debugPrint('Reminder configuration failed: $e');recordDiagnostic(widget.prefs,'reminder');if(mounted)navKey.currentState?.overlay?.context.findAncestorStateOfType<ScaffoldMessengerState>()?.showSnackBar(SnackBar(content:Text(e is StateError && e.message=='Notification permission denied'?tr('Telefon sozlamalarida Moliya bildirishnomalariga ruxsat bering','Allow Moliya notifications in phone settings','Разрешите уведомления Moliya в настройках телефона'):tr('Bildirishnomani sozlab bo‘lmadi','Could not set reminder','Не удалось настроить напоминание'))));}
  finally{if(mounted)setState(()=>reminderBusy=false);}
  }
  Future<void> chooseReminderTime(BuildContext c)async{
