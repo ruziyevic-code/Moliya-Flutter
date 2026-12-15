@@ -27,14 +27,54 @@ jobs:
           sed -i 's/android:label="focustube"/android:label="FocusTube"/' android/app/src/main/AndroidManifest.xml
           rm -f test/widget_test.dart
           python3 -m venv "$RUNNER_TEMP/focus-assets-env"
-          "$RUNNER_TEMP/focus-assets-env/bin/python" -m pip install pillow
-          "$RUNNER_TEMP/focus-assets-env/bin/python" tools/assets.py
+          "$RUNNER_TEMP/focus-assets-env/bin/python" -m pip install pillow fonttools
+          git -C "$GITHUB_WORKSPACE" fetch --no-tags --depth=1 origin d2800d75d30628d79c682996df930d2c5edbf51d
+          git -C "$GITHUB_WORKSPACE" show d2800d75d30628d79c682996df930d2c5edbf51d:assets/fonts/MoliyaEmoji.ttf > "$RUNNER_TEMP/MoliyaEmoji.ttf"
+          printf '%s  %s\n' ef33d4c929c33498d78e7edbe6387d24a8bd51bea78038dc13e6a21d5e930f13 "$RUNNER_TEMP/MoliyaEmoji.ttf" | sha256sum -c -
+          "$RUNNER_TEMP/focus-assets-env/bin/python" - <<'PY'
+          import io, os, pathlib
+          from PIL import Image, ImageDraw
+          from fontTools.ttLib import TTFont
+          root=pathlib.Path.cwd()
+          emoji=root/'assets/emoji'
+          brand=root/'assets/brand'
+          emoji.mkdir(parents=True,exist_ok=True)
+          brand.mkdir(parents=True,exist_ok=True)
+          with TTFont(pathlib.Path(os.environ['RUNNER_TEMP'])/'MoliyaEmoji.ttf') as font:
+              cmap=font.getBestCmap()
+              strike=font['CBDT'].strikeData[0]
+              for i,cp in enumerate([0x1f4da,0x1f399,0x1f30d,0x1f4bb,0x1f4bc,0x1f331,0x1f4c1]):
+                  glyph=strike[cmap[cp]]
+                  glyph.ensureDecompiled()
+                  target=emoji/f'{i}.png'
+                  with Image.open(io.BytesIO(glyph.imageData)) as im:
+                      im.convert('RGBA').save(target)
+                  with Image.open(target) as im:
+                      im.verify()
+                  print(f'Exact Moliya emoji U+{cp:X} extracted')
+          im=Image.new('RGBA',(1024,1024),(19,85,62,255))
+          draw=ImageDraw.Draw(im)
+          for y in range(1024):
+              t=y/1023
+              draw.line((0,y,1024,y),fill=(int(38-18*t),int(158-65*t),int(114-45*t),255))
+          for x,y,sx,sy in [(286,286,1,1),(738,286,-1,1),(286,738,1,-1),(738,738,-1,-1)]:
+              draw.line([(x,y+sy*116),(x,y),(x+sx*116,y)],fill='white',width=46,joint='curve')
+              for a,b in [(x,y+sy*116),(x,y),(x+sx*116,y)]:
+                  draw.ellipse((a-23,b-23,a+23,b+23),fill='white')
+          draw.polygon([(442,368),(442,656),(682,512)],fill='white')
+          im.resize((192,192),Image.Resampling.LANCZOS).save(brand/'logo.png')
+          for folder,sz in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+              dest=root/'android/app/src/main/res'/('mipmap-'+folder)/'ic_launcher.png'
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              im.resize((sz,sz),Image.Resampling.LANCZOS).save(dest)
+          PY
+          rm -f "$RUNNER_TEMP/MoliyaEmoji.ttf"
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
-          flutter build apk --release --target-platform android-arm64
+          flutter build apk --release --target-platform android-arm64 --build-number=3
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/FocusTube.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: FocusTube-2.0-APK
+          name: FocusTube-2.0-Moliya-Emoji-APK
           path: FocusTube.apk
