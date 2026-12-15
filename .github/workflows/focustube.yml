@@ -26,8 +26,9 @@ jobs:
           cd "$RUNNER_TEMP/focustube"
           sed -i 's/android:label="focustube"/android:label="FocusTube"/' android/app/src/main/AndroidManifest.xml
           rm -f test/widget_test.dart
-          python3 -m pip install --user pillow
-          python3 tools/assets.py
+          python3 -m venv "$RUNNER_TEMP/focus-assets-env"
+          "$RUNNER_TEMP/focus-assets-env/bin/python" -m pip install pillow
+          "$RUNNER_TEMP/focus-assets-env/bin/python" tools/assets.py
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
@@ -35,5 +36,5 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/FocusTube.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: FocusTube-APK
+          name: FocusTube-2.0-APK
           path: FocusTube.apk
