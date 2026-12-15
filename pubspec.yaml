@@ -1,7 +1,7 @@
 name: focustube
 description: Offline personal media library
 publish_to: none
-version: 1.0.0+1
+version: 2.0.0+2
 environment:
   sdk: '>=3.7.0 <4.0.0'
 dependencies:
@@ -13,9 +13,13 @@ dependencies:
   shared_preferences: ^2.5.3
   video_player: ^2.9.5
   just_audio: ^0.9.46
+  share_plus: ^10.1.4
 dev_dependencies:
   flutter_lints: ^5.0.0
   flutter_test:
     sdk: flutter
 flutter:
   uses-material-design: true
+  assets:
+    - assets/emoji/
+    - assets/brand/

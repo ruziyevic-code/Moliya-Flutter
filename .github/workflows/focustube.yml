@@ -21,11 +21,16 @@ jobs:
           flutter create --platforms=android --org uz.focus --project-name focustube "$RUNNER_TEMP/focustube"
           cp -r lib "$RUNNER_TEMP/focustube/"
           cp pubspec.yaml "$RUNNER_TEMP/focustube/"
+          cp -r tools "$RUNNER_TEMP/focustube/"
+          cp -r test "$RUNNER_TEMP/focustube/"
           cd "$RUNNER_TEMP/focustube"
           sed -i 's/android:label="focustube"/android:label="FocusTube"/' android/app/src/main/AndroidManifest.xml
           rm -f test/widget_test.dart
+          python3 -m pip install --user pillow
+          python3 tools/assets.py
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
           flutter build apk --release --target-platform android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/FocusTube.apk"
       - uses: actions/upload-artifact@v4
