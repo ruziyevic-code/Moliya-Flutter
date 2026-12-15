@@ -1,29 +1,18 @@
-name: moliya
-description: Moliya personal finance
-publish_to: 'none'
+name: focustube
+description: Offline personal media library
+publish_to: none
 version: 1.0.0+1
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: '>=3.7.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
-  flutter_local_notifications: ^19.5.0
-  timezone: ^0.10.1
-  flutter_timezone: ^4.1.1
-  local_auth: ^2.3.0
-  flutter_localizations:
-    sdk: flutter
-  flutter_secure_storage: ^9.2.4
-  excel: ^4.0.6
-  url_launcher: ^6.3.1
-  share_plus: ^10.1.4
-  shared_preferences: ^2.3.5
-  google_fonts: ^6.2.1
-  intl: ^0.20.2
-  firebase_core: ^3.15.2
-  cloud_firestore: ^5.6.12
-  firebase_auth: ^5.7.0
-  google_sign_in: ^6.3.0
+  cupertino_icons: ^1.0.8
+  file_picker: ^8.3.7
+  path_provider: ^2.1.5
+  shared_preferences: ^2.5.3
+  video_player: ^2.9.5
+  just_audio: ^0.9.46
 dev_dependencies:
   flutter_test:
     sdk: flutter
