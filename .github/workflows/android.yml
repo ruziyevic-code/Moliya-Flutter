@@ -42,6 +42,7 @@ jobs:
           sed -i 's/<application/<application android:allowBackup="false" android:usesCleartextTraffic="false"/' app_build/android/app/src/main/AndroidManifest.xml
           find app_build/android/app/src/main/res -name styles.xml -exec sed -i -E 's/parent="@android:style\/Theme\.(Light\.|Black\.)?NoTitleBar"/parent="Theme.AppCompat.DayNight.NoActionBar"/g' {} +
           rm -f app_build/test/widget_test.dart
+          cp test/ledger_storage_test.dart app_build/test/ledger_storage_test.dart
           sed -i 's/android:label="moliya"/android:label="Moliya"/' app_build/android/app/src/main/AndroidManifest.xml
           mkdir -p app_build/android/app/src/main/res/drawable
           mkdir -p app_build/android/app/src/main/res/raw
@@ -124,6 +125,9 @@ jobs:
       - name: Analyze
         working-directory: app_build
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Test account data isolation
+        working-directory: app_build
+        run: flutter test test/ledger_storage_test.dart
       - name: Configure release signing
         env:
           MOLIYA_KEYSTORE_BASE64: ${{ secrets.MOLIYA_KEYSTORE_BASE64 }}
