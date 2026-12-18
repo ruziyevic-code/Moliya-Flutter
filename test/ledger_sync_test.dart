@@ -1,9 +1,35 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moliya/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String,dynamic> ledger(List<Map<String,dynamic>> records)=>{...LedgerMerge.empty(),'tx':records};
 Map<String,dynamic> tx(String id,int amount)=>{'id':id,'type':'in','amount':amount,'cat':'Ish','date':'2026-12-18','note':''};
 void main(){
+ test('fresh install waits for confirmed cloud data instead of showing zero',(){
+  expect(LedgerMerge.needsInitialRestore(null,[],[]),isTrue);
+  expect(LedgerMerge.needsInitialRestore(LedgerMerge.empty(),[],[]),isFalse);
+  expect(LedgerMerge.needsInitialRestore(null,[tx('one',5)],[]),isFalse);
+ });
+ test('uninstall and reinstall restores both goal savings and operations for same UID',()async{
+  SharedPreferences.setMockInitialValues({});
+  final old=LedgerStorage(await SharedPreferences.getInstance());
+  final original={...LedgerMerge.empty(),'tx':[tx('one',120000)],'goals':[{'id':'phone','name':'Telefon olish','target':2000000,'saved':350000,'emoji':'📱'}]};
+  await old.write('google-one',original);
+  final remote=LedgerMerge.merge(null,LedgerMerge.validate(old.read('google-one')),null);
+  // Simulate deleting the app and all local preferences.
+  SharedPreferences.setMockInitialValues({});
+  final fresh=LedgerStorage(await SharedPreferences.getInstance());
+  expect(fresh.read('google-one'),isNull);
+  expect(fresh.read(null),isNull);
+  final recovered=LedgerMerge.merge(null,LedgerMerge.empty(),remote);
+  await fresh.write('google-one',{...recovered,'_cloudBase':remote});
+  final restored=fresh.read('google-one')!;
+  expect(restored['tx'],original['tx']);
+  expect(restored['goals'],original['goals']);
+  expect(fresh.read('google-two'),isNull);
+  expect(fresh.read(null),isNull);
+ });
+
  test('new device restores account records instead of overwriting them',(){
   final remote=ledger([tx('one',5)]);
   expect(LedgerMerge.merge(null,LedgerMerge.empty(),remote),remote);
