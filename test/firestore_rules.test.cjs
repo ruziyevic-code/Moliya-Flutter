@@ -33,3 +33,19 @@ test('legacy schema can be upgraded by its owner',async()=>{
  await assertSucceeds(setDoc(doc(a,path),payload()));
  await assertFails(setDoc(doc(a,path),{schemaVersion:1}));
 });
+
+test('same Google UID restores goals and ledger from a fresh Firestore client',async()=>{
+ const uid='reinstall-account';
+ const auth={firebase:{sign_in_provider:'google.com'}};
+ const before=env.authenticatedContext(uid,auth).firestore();
+ const path='users/'+uid;
+ const snapshot={tx:[{id:'income',type:'in',amount:120000,cat:'Ish',date:'2026-12-18',note:''}],goals:[{id:'phone',name:'Telefon olish',target:2000000,saved:350000,emoji:'📱'}]};
+ await assertSucceeds(setDoc(doc(before,path),{...payload(),payload:JSON.stringify(snapshot)}));
+ // A separate client has no data cached by the original installation.
+ const after=env.authenticatedContext(uid,auth).firestore();
+ const result=await assertSucceeds(getDoc(doc(after,path)));
+ require('node:assert/strict').deepEqual(JSON.parse(result.data().payload),snapshot);
+ const another=env.authenticatedContext('different-reinstall-account',auth).firestore();
+ await assertFails(getDoc(doc(another,path)));
+ await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),path)));
+});
