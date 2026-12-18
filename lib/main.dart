@@ -79,10 +79,85 @@ void recordDiagnostic(SharedPreferences prefs,String source){
   }
  }
 
+
+class CloudConflict implements Exception {}
+class LedgerMerge {
+ static dynamic canonical(dynamic v){
+  if(v is Map){final keys=v.keys.map((k)=>k.toString()).toList()..sort();return {for(final k in keys)k:canonical(v[k])};}
+  if(v is List)return v.map(canonical).toList();
+  return v;
+ }
+ static bool same(dynamic a,dynamic b)=>jsonEncode(canonical(a))==jsonEncode(canonical(b));
+ static Map<String,dynamic> copy(Map<String,dynamic> data)=>Map<String,dynamic>.from(jsonDecode(jsonEncode(data)) as Map);
+ static Map<String,dynamic> empty()=>{'tx':[],'goals':[],'currency':'UZS','order':[0,1,2,3,4],'hidden':[],'customCategories':[],'hiddenCategories':[],'limits':<String,int>{}};
+ static Map<String,dynamic> validate(dynamic value){
+  final m=Map<String,dynamic>.from(value as Map);
+  if(m['tx'] is! List||m['goals'] is! List||m['currency'] is! String)throw const FormatException('Incomplete ledger');
+  final result=empty();
+  for(final key in result.keys){if(m.containsKey(key))result[key]=m[key];}
+  if(!['UZS','USD','RUB','EUR','KZT','GBP'].contains(result['currency']))throw const FormatException('Currency');
+  for(final key in ['tx','goals']){
+   final records=result[key];if(records is! List)throw const FormatException('Records');
+   final seen=<String>{};
+   for(final item in records){
+    if(item is! Map||item['id'] is! String||(item['id'] as String).isEmpty||!seen.add(item['id'] as String))throw const FormatException('Record ID');
+    if(key=='tx'){
+     final amount=item['amount'];
+     if(amount is! num||!amount.isFinite||amount<=0||!['in','out'].contains(item['type'])||item['cat'] is! String||item['date'] is! String||DateTime.tryParse(item['date'])==null||(item['note']!=null&&item['note'] is! String))throw const FormatException('Transaction');
+    }else{
+     final target=item['target'],saved=item['saved'];
+     if(item['name'] is! String||target is! num||!target.isFinite||target<=0||saved is! num||!saved.isFinite||saved<0||(item['emoji']!=null&&item['emoji'] is! String))throw const FormatException('Goal');
+    }
+   }
+  }
+  for(final key in ['customCategories','hiddenCategories']){if(result[key] is! List||(result[key] as List).any((e)=>e is! String))throw const FormatException('Categories');}
+  for(final key in ['order','hidden']){if(result[key] is! List||(result[key] as List).any((e)=>e is! int||e<0||e>4))throw const FormatException('Analysis settings');}
+  if((result['order'] as List).toSet().length!=5||(result['order'] as List).length!=5)throw const FormatException('Analysis order');
+  final limits=result['limits'];if(limits is! Map||limits.entries.any((e)=>!['UZS','USD','RUB','EUR','KZT','GBP'].contains(e.key)||e.value is! int||e.value<0))throw const FormatException('Limits');
+  return copy(result);
+ }
+ static dynamic choose(dynamic base,dynamic local,dynamic remote,bool? preferLocal){
+  if(same(local,remote))return local;
+  if(same(local,base))return remote;
+  if(same(remote,base))return local;
+  if(preferLocal==null)throw CloudConflict();
+  return preferLocal?local:remote;
+ }
+ static Map<String,dynamic> merge(Map<String,dynamic>? base,Map<String,dynamic> local,Map<String,dynamic>? remote,{bool? preferLocal}){
+  local=validate(local);
+  if(remote==null)return local;
+  remote=validate(remote);
+  if(same(local,remote))return local;
+  if(base==null){
+   if(same(local,empty()))return remote;
+   if(same(remote,empty()))return local;
+   if(preferLocal==null)throw CloudConflict();
+   return preferLocal?local:remote;
+  }
+  base=validate(base);
+  final result=<String,dynamic>{};
+  for(final key in ['tx','goals']){
+   Map<String,dynamic> byId(Map<String,dynamic> m)=>{for(final item in m[key] as List)item['id'] as String:item};
+   final b=byId(base),l=byId(local),r=byId(remote);
+   final ids={...r.keys,...l.keys,...b.keys};
+   final items=<dynamic>[];
+   for(final id in ids){final v=choose(b[id],l[id],r[id],preferLocal);if(v!=null)items.add(v);}
+   result[key]=items;
+  }
+  for(final key in ['currency','order','hidden','customCategories','hiddenCategories','limits'])result[key]=choose(base[key],local[key],remote[key],preferLocal);
+  // Never combine ledgers recorded in different currencies.
+  if(local['currency']!=remote['currency']&&((local['tx'] as List).isNotEmpty||(local['goals'] as List).isNotEmpty||(remote['tx'] as List).isNotEmpty||(remote['goals'] as List).isNotEmpty)){
+   if(preferLocal==null)throw CloudConflict();
+   return preferLocal?local:remote;
+  }
+  return validate(result);
+ }
+}
+
 bool moliyaEmojiLoaded=false;
 Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
- try { await Firebase.initializeApp(options: const FirebaseOptions(apiKey:'AIzaSyA8k4pSNoAOdoA3i7xlfZOklQvvuL_MTu4',appId:'1:717523645312:android:ea4b52ec4349bbf8048765',messagingSenderId:'717523645312',projectId:'moliya-794b1')); } catch (_) {}
+ try { await Firebase.initializeApp(options: const FirebaseOptions(apiKey:'AIzaSyA8k4pSNoAOdoA3i7xlfZOklQvvuL_MTu4',appId:'1:717523645312:android:ea4b52ec4349bbf8048765',messagingSenderId:'717523645312',projectId:'moliya-794b1')); FirebaseFirestore.instance.settings=const Settings(persistenceEnabled:false); } catch (_) {}
  final prefs=await SharedPreferences.getInstance();
  FlutterError.onError=(details){recordDiagnostic(prefs,'flutter');FlutterError.presentError(details);};
  PlatformDispatcher.instance.onError=(error,stack){recordDiagnostic(prefs,'async');return false;};
@@ -109,10 +184,12 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  String lockLabel(int n)=>n==0?tr('Darhol','Immediately','Сразу'):n==60?tr('1 soatdan keyin','After 1 hour','Через 1 час'):tr('$n daqiqadan keyin','After $n min','Через $n мин');
  Future<void> chooseLockDelay(BuildContext c)async{final v=await showDialog<int>(context:c,builder:(d)=>SimpleDialog(title:Text(tr('Avtomatik qulflash','Auto lock','Автоблокировка')),children:[for(final n in [0,1,5,10,15,30,60]) RadioListTile<int>(value:n,groupValue:lockMinutes,title:Text(lockLabel(n)),onChanged:(v)=>Navigator.pop(d,v))]));if(v!=null&&mounted){await widget.prefs.setInt('lock_minutes',v);if(mounted)setState((){});}}
  @override void didChangeAppLifecycleState(AppLifecycleState state){
+ if(state==AppLifecycleState.resumed){startCloudTimer();scheduleCloudSync();}
+ if(state==AppLifecycleState.paused){cloudTimer?.cancel();cloudDebounce?.cancel();}
  if(state==AppLifecycleState.paused&&pin!=null&&!locked&&!pinBusy){backgroundClock..reset()..start();}
  if(state==AppLifecycleState.resumed&&backgroundClock.isRunning){backgroundClock.stop();if(pin!=null&&!locked&&backgroundClock.elapsed>=Duration(minutes:lockMinutes)&&mounted){navKey.currentState?.popUntil((r)=>r.isFirst);setState((){locked=true;autoPrompted=false;addOpen=false;});}backgroundClock.reset();}
  }
- @override void dispose(){accountSubscription?.cancel();WidgetsBinding.instance.removeObserver(this);super.dispose();}
+ @override void dispose(){cloudTimer?.cancel();cloudDebounce?.cancel();accountSubscription?.cancel();WidgetsBinding.instance.removeObserver(this);super.dispose();}
  Future<void> resetAttempts()async{await secure.delete(key:'pin_retry');await secure.delete(key:'pin_failures');failures=0;retryAt=null;}
  Future<bool> verifyPin(String value)async{if(retryAt!=null&&DateTime.now().isBefore(retryAt!))return false;if(value==pin){await resetAttempts();return true;}failures++;if(failures>=3){retryAt=DateTime.now().add(const Duration(seconds:30));await secure.write(key:'pin_retry',value:retryAt!.toIso8601String());failures=0;}await secure.write(key:'pin_failures',value:failures.toString());return false;}
  Future<bool> authenticateDevice({bool biometricOnly=true})async{try{return await biometrics.authenticate(localizedReason:tr('Shaxsingizni tasdiqlang','Verify your identity','Подтвердите личность'),options:AuthenticationOptions(biometricOnly:biometricOnly,stickyAuth:false));}catch(_){return false;}}
@@ -142,6 +219,14 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  bool accountSwitching=false,ledgerLoadFailed=false;
  StreamSubscription<User?>? accountSubscription;
  final Set<String> legacyPrompted={};
+ final Set<String> cloudConsentPrompted={};
+ Timer? cloudTimer,cloudDebounce;
+ bool cloudBusy=false;
+ String cloudStatus='idle';
+ Map<String,dynamic>? cloudBase;
+ List<String> ledgerCustom=[],ledgerHidden=[];
+ Map<String,int> ledgerLimits={};
+ bool get cloudEnabled=>ledgerUid!=null&&(widget.prefs.getBool(scoped('cloudConsent'))??false);
  String scoped(String field)=>ledgerStore.key(ledgerUid,field);
  @override void initState(){
   super.initState();WidgetsBinding.instance.addObserver(this);loadPin();
@@ -154,13 +239,17 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
    unawaited(widget.prefs.setInt('device_theme',theme));
   }
   loadLedger(ledgerUid);
+  startCloudTimer();scheduleCloudSync();
   if(!Firebase.apps.isEmpty)accountSubscription=FirebaseAuth.instance.authStateChanges().listen((user){
    if(mounted&&!accountSwitching&&user?.uid!=ledgerUid)unawaited(handleExternalAccountChange());
   });
   WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&reminderEnabled)unawaited(configureReminder(true,TimeOfDay(hour:reminderHour,minute:reminderMinute),interactive:false));});
  }
  void loadLedger(String? uid){
-  ledgerUid=uid;tx=[];goals=[];currency='UZS';order=[0,1,2,3,4];hidden=[];
+  ledgerUid=uid;tx=[];goals=[];currency='UZS';order=[0,1,2,3,4];hidden=[];cloudBase=null;cloudStatus='idle';
+  ledgerCustom=widget.prefs.getStringList(scoped('custom_categories'))??[];
+  ledgerHidden=widget.prefs.getStringList(scoped('hidden_categories'))??[];
+  ledgerLimits={for(final code in currencyCodes)if(widget.prefs.containsKey(scoped('monthly_limit_$code')))code:widget.prefs.getInt(scoped('monthly_limit_$code'))??0};
   selected=null;month=DateTime.now();period=0;addOpen=false;ledgerLoadFailed=false;
   try{
    final data=ledgerStore.read(uid);if(data==null)return;
@@ -170,25 +259,34 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
    final loadedOrder=List<int>.from(data['order']??[0,1,2,3,4]);
    final loadedHidden=List<int>.from(data['hidden']??[]);
    tx=loadedTx;goals=loadedGoals;currency=code is String&&currencyCodes.contains(code)?code:'UZS';order=loadedOrder;hidden=loadedHidden;
+   if(data['customCategories'] is List)ledgerCustom=List<String>.from(data['customCategories']);
+   if(data['hiddenCategories'] is List)ledgerHidden=List<String>.from(data['hiddenCategories']);
+   if(data['limits'] is Map)ledgerLimits=Map<String,int>.from(data['limits']);
+   if(data['_cloudBase'] is Map)cloudBase=LedgerMerge.validate(data['_cloudBase']);
+   ensureRecordIds();
   }catch(_){ledgerLoadFailed=true;recordDiagnostic(widget.prefs,'ledger_load');}
  }
- Map<String,dynamic> ledgerSnapshot()=>{'tx':tx,'goals':goals,'order':order,'hidden':hidden,'currency':currency};
+ String recordId()=>base64Url.encode(List<int>.generate(18,(_)=>math.Random.secure().nextInt(256)));
+ void ensureRecordIds(){for(final items in [tx,goals]){final seen=<String>{};for(final row in items){if(row['id'] is! String||(row['id'] as String).isEmpty||!seen.add(row['id'] as String)){row['id']=recordId();seen.add(row['id'] as String);}}}}
+ Map<String,dynamic> ledgerSnapshot(){ensureRecordIds();return {'tx':tx,'goals':goals,'order':order,'hidden':hidden,'currency':currency,'customCategories':ledgerCustom,'hiddenCategories':ledgerHidden,'limits':ledgerLimits};}
  Future<void> persistLedger() async {
   if(ledgerLoadFailed)throw StateError('Ledger not loaded');
-  await ledgerStore.write(ledgerUid,ledgerSnapshot());
+  await ledgerStore.write(ledgerUid,{...ledgerSnapshot(),if(cloudBase!=null)'_cloudBase':cloudBase});
  }
  void showAccountError(String message){
   if(mounted)reminderMessengerKey.currentState?.showSnackBar(SnackBar(content:Text(message)));
  }
  Future<void> save() async {
-  try{await persistLedger();}catch(_){recordDiagnostic(widget.prefs,'local_save');showAccountError(tr('Saqlashda xatolik','Save failed','Ошибка сохранения'));}
+  if(mounted&&cloudEnabled)setState(()=>cloudStatus='pending');
+  try{await persistLedger();scheduleCloudSync();}catch(_){recordDiagnostic(widget.prefs,'local_save');showAccountError(tr('Saqlashda xatolik','Save failed','Ошибка сохранения'));}
  }
  void change(VoidCallback f){if(accountSwitching||ledgerLoadFailed)return;setState(f);unawaited(save());}
- void beginAccountSwitch(){if(mounted)setState(()=>accountSwitching=true);}
+ void beginAccountSwitch(){cloudDebounce?.cancel();if(mounted)setState(()=>accountSwitching=true);}
  void finishAccountSwitch(){
   if(!mounted)return;
   final uid=account?.uid;
   setState((){if(ledgerUid!=uid){legacyPrompted.remove(scoped('data'));loadLedger(uid);page=0;}accountSwitching=false;});
+  scheduleCloudSync();
  }
  Future<void> handleExternalAccountChange() async {
   if(accountSwitching)return;beginAccountSwitch();
@@ -211,13 +309,127 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
     title:Text(tr('Oldingi ma’lumotlar','Previous data','Предыдущие данные')),
     content:Text(tr('Eski versiyada yozuvlar qaysi hisobga tegishli ekani ajratilmagan. Ularni $name hisobiga ko‘chirasizmi? Faqat shu hisobga tegishli bo‘lsa tasdiqlang.','The old version did not separate account data. Move the previous records to $name? Confirm only if they belong here.','Старая версия не разделяла данные аккаунтов. Перенести записи в $name? Подтвердите, только если они принадлежат этому аккаунту.')),
     actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Keyin','Later','Позже'))),FilledButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Ko‘chirish','Move records','Перенести')))]));
-   if(ok!=true||!mounted||accountSwitching||ledgerUid!=uid||tx.isNotEmpty||goals.isNotEmpty)return;
+   if(ok!=true||!mounted||accountSwitching||ledgerUid!=uid||tx.isNotEmpty||goals.isNotEmpty){if(mounted)setState((){});return;}
    beginAccountSwitch();
    try{await ledgerStore.migrateLegacy(uid,currencyCodes);if(mounted&&account?.uid==uid)setState(()=>loadLedger(uid));}
    catch(_){recordDiagnostic(widget.prefs,'legacy_migration');showAccountError(tr('Ko‘chirish amalga oshmadi. Eski ma’lumotlar saqlandi.','Migration failed. Previous data was retained.','Перенос не выполнен. Старые данные сохранены.'));}
    finally{finishAccountSwitch();}
   });
  }
+
+ void startCloudTimer(){
+  cloudTimer?.cancel();
+  cloudTimer=Timer.periodic(const Duration(seconds:60),(_){if(mounted&&cloudEnabled)unawaited(syncCloud());});
+ }
+ void scheduleCloudSync(){
+  cloudDebounce?.cancel();
+  if(!mounted||!cloudEnabled)return;
+  cloudDebounce=Timer(const Duration(seconds:2),(){if(mounted)unawaited(syncCloud());});
+ }
+ String cloudLabel(){
+  if(!cloudEnabled)return tr('Bulut sinxronlash o‘chiq','Cloud sync off','Синхронизация выключена');
+  return switch(cloudStatus){
+   'busy'=>tr('Sinxronlanmoqda…','Syncing…','Синхронизация…'),
+   'ok'=>tr('Bulut bilan sinxronlangan','Synced with cloud','Синхронизировано'),
+   'conflict'=>tr('Yozuvlar farq qiladi — tekshiring','Conflicting records — review','Конфликт записей — проверьте'),
+   'permission'=>tr('Bulut ruxsati hali sozlanmagan','Cloud access is not configured','Доступ к облаку не настроен'),
+   'large'=>tr('Bulut hajmi chegarasiga yetildi','Cloud size limit reached','Достигнут лимит облака'),
+   _=>tr('Telefonda saqlandi, sinxronlash kutilmoqda','Saved on phone; sync pending','Сохранено на телефоне; ожидает синхронизации')};
+ }
+ void queueCloudConsent(){
+  if(!welcomeDone||!pinReady||locked||accountSwitching||ledgerLoadFailed||ledgerUid==null||widget.prefs.containsKey(scoped('cloudConsent')))return;
+  final uid=ledgerUid!;
+  if(cloudConsentPrompted.contains(uid))return;
+  cloudConsentPrompted.add(uid);
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+   if(!mounted||ledgerUid!=uid||locked||accountSwitching||navKey.currentState?.canPop()==true){cloudConsentPrompted.remove(uid);return;}
+   await askCloudConsent();
+  });
+ }
+ Future<void> askCloudConsent()async{
+  final uid=ledgerUid,c=navKey.currentState?.overlay?.context;
+  if(uid==null||account?.uid!=uid||c==null||!c.mounted)return;
+  final yes=await showDialog<bool>(context:c,builder:(d)=>AlertDialog(
+   title:Text(tr('Bulut sinxronlash','Cloud sync','Синхронизация')),
+   content:Text(tr('Daromad, xarajat, maqsad va moliyaviy sozlamalar Google hisobingizga bog‘langan Firebase bulutida saqlanadi. Shu hisob bilan boshqa telefonda tiklash mumkin. Hisobsiz yozuvlar, PIN va biometrik ma’lumotlar yuborilmaydi.','Income, expenses, goals and financial settings are stored in Firebase cloud under your Google account so you can restore them on another phone. Guest records, PIN and biometrics are not uploaded.','Доходы, расходы, цели и финансовые настройки будут храниться в Firebase под вашим Google аккаунтом. Гостевые данные, PIN и биометрия не отправляются.')),
+   actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Faqat telefonda','On this phone only','Только на телефоне'))),FilledButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Sinxronlashni yoqish','Enable sync','Включить синхронизацию')))]));
+  if(!mounted||ledgerUid!=uid||yes==null)return;
+  if(!await widget.prefs.setBool(ledgerStore.key(uid,'cloudConsent'),yes)){showAccountError(tr('Sozlama saqlanmadi','Setting not saved','Настройка не сохранена'));return;}
+  if(mounted)setState(()=>cloudStatus='idle');
+  if(yes)scheduleCloudSync();
+ }
+ Future<void> disableCloudSync()async{
+  final uid=ledgerUid;if(uid==null)return;
+  cloudDebounce?.cancel();
+  await widget.prefs.setBool(ledgerStore.key(uid,'cloudConsent'),false);
+  if(mounted&&ledgerUid==uid)setState(()=>cloudStatus='idle');
+ }
+ bool cloudScope(String uid,{bool duringSwitch=false})=>mounted&&ledgerUid==uid&&account?.uid==uid&&cloudEnabled&&(!accountSwitching||duringSwitch);
+ void applyCloudLedger(Map<String,dynamic> value,Map<String,dynamic> base){
+  tx=List<Map<String,dynamic>>.from(value['tx']);goals=List<Map<String,dynamic>>.from(value['goals']);
+  currency=value['currency'] as String;order=List<int>.from(value['order']);hidden=List<int>.from(value['hidden']);
+  ledgerCustom=List<String>.from(value['customCategories']);ledgerHidden=List<String>.from(value['hiddenCategories']);ledgerLimits=Map<String,int>.from(value['limits']);cloudBase=LedgerMerge.copy(base);
+ }
+ Future<bool> syncCloud({bool duringSwitch=false,bool? preferLocal})async{
+  final uid=ledgerUid;
+  if(uid==null||!cloudScope(uid,duringSwitch:duringSwitch)||cloudBusy||ledgerLoadFailed||locked||(!duringSwitch&&navKey.currentState?.canPop()==true))return false;
+  cloudBusy=true;if(mounted)setState(()=>cloudStatus='busy');
+  try{
+   final local=LedgerMerge.validate(ledgerSnapshot()),base=cloudBase==null?null:LedgerMerge.copy(cloudBase!);
+   await persistLedger();
+   if(!cloudScope(uid,duringSwitch:duringSwitch))return false;
+   final ref=FirebaseFirestore.instance.collection('users').doc(uid);
+   final result=await FirebaseFirestore.instance.runTransaction<Map<String,dynamic>>((transaction)async{
+    if(!cloudScope(uid,duringSwitch:duringSwitch))throw StateError('Account changed');
+    final doc=await transaction.get(ref),data=doc.data();
+    final payload=data?['payload'];
+    final remote=payload==null?null:LedgerMerge.validate(jsonDecode(payload as String));
+    if(preferLocal!=null&&remote!=null){
+     // Explicit conflict resolution keeps both input snapshots locally before replacing anything.
+     final backup=jsonEncode({'phone':local,'cloud':remote});
+     if(!await widget.prefs.setString(ledgerStore.key(uid,'cloudConflictBackup'),backup))throw StateError('Backup failed');
+    }
+    final merged=LedgerMerge.merge(base,local,remote,preferLocal:preferLocal);
+    if(remote==null||!LedgerMerge.same(merged,remote)){
+     final encoded=jsonEncode(merged);
+     if(utf8.encode(encoded).length>750000)throw StateError('Cloud size');
+     final rev=data?['revision']??0;if(rev is! int||rev<0)throw const FormatException('Revision');
+     if(!cloudScope(uid,duringSwitch:duringSwitch))throw StateError('Account changed');
+     transaction.set(ref,{'schemaVersion':2,'revision':rev+1,'payload':encoded,'updatedAt':FieldValue.serverTimestamp()});
+    }
+    return merged;
+   },timeout:const Duration(seconds:15),maxAttempts:3);
+   if(!cloudScope(uid,duringSwitch:duringSwitch))return false;
+   // Do not replace records while an edit dialog holds old references.
+   if(!duringSwitch&&navKey.currentState?.canPop()==true){if(mounted)setState(()=>cloudStatus='pending');return false;}
+   final current=LedgerMerge.validate(ledgerSnapshot());
+   final rebased=LedgerMerge.merge(local,current,result);
+   if(mounted)setState((){applyCloudLedger(rebased,result);cloudStatus=LedgerMerge.same(rebased,result)?'ok':'pending';});
+   await persistLedger();
+   if(!LedgerMerge.same(rebased,result))scheduleCloudSync();
+   return LedgerMerge.same(rebased,result);
+  }on CloudConflict{
+   if(cloudScope(uid,duringSwitch:duringSwitch))setState(()=>cloudStatus='conflict');return false;
+  }catch(e){
+   if(cloudScope(uid,duringSwitch:duringSwitch))setState(()=>cloudStatus=e is FirebaseException&&e.code=='permission-denied'?'permission':e is StateError&&e.message=='Cloud size'?'large':'pending');
+   return false;
+  }finally{cloudBusy=false;}
+ }
+ Future<void> resolveCloudConflict()async{
+  final c=navKey.currentState?.overlay?.context,uid=ledgerUid;
+  if(c==null||!c.mounted||uid==null||!cloudEnabled)return;
+  final choice=await showDialog<bool>(context:c,builder:(d)=>AlertDialog(
+   title:Text(tr('Sinxronlashdagi farq','Sync conflict','Конфликт синхронизации')),
+   content:Text(tr('Telefon va bulutdagi yozuvlar bir-biridan farq qiladi. Qaysi nusxadagi farqli yozuvlarni saqlashni tanlang. Ikkala nusxa ham telefonda zaxira sifatida saqlanadi.','Phone and cloud records differ. Choose which version wins conflicting changes. Both input versions are retained as a local backup.','Записи телефона и облака отличаются. Выберите версию для конфликтующих данных. Обе версии будут сохранены локально для резервного восстановления.')),
+   actions:[TextButton(onPressed:()=>Navigator.pop(d),child:Text(tr('Bekor qilish','Cancel','Отмена'))),TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Telefon','Phone','Телефон'))),FilledButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Bulut','Cloud','Облако')))]));
+  if(choice!=null&&mounted&&ledgerUid==uid)await syncCloud(preferLocal:choice);
+ }
+ Future<void> syncBeforeSignOut()async{
+  if(!cloudEnabled)return;
+  final done=await syncCloud(duringSwitch:true);
+  if(!done)showAccountError(tr('Sinxronlanmagan yozuvlar telefonda saqlandi. Shu hisobga qayta kirganda yuboriladi.','Unsynced records remain on this phone and will sync when you sign in again.','Несинхронизированные записи сохранены на телефоне до повторного входа.'));
+ }
+
  num sum(List<Map<String,dynamic>> a,String type){num total=0;for(final t in a){if(t['type']==type)total+=t['amount'] as num;}return total;}
  List<Map<String,dynamic>> get filtered{
  final n=DateTime.now();final today=DateTime(n.year,n.month,n.day);
@@ -227,7 +439,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  }
  String emoji(String s){s=s.toLowerCase();if(s.contains('ish')||s.contains('maosh'))return '💼';if(s.contains('ovqat'))return '🍔';if(s.contains('transport'))return '🚕';if(s.contains('noutbuk')||s.contains('kompyuter'))return '💻';if(s.contains('telefon'))return '📱';if(s.contains('ta’lim')||s.contains('kitob'))return '📚';if(s.contains('uy'))return '🏠';if(s.contains('savdo'))return '🛍️';if(s.contains('dori')||s.contains('sog‘liq'))return '💊';if(s.contains('stol')||s.contains('stul'))return '🪑';if(s.contains('avto')||s.contains('benzin'))return '🚗';if(s.contains('internet'))return '🌐';if(s.contains('boshqa'))return '📦';if(s=='pul')return '💸';return '💰';}
  @override Widget build(BuildContext context){
- queueLegacyMigration();
+ queueLegacyMigration();queueCloudConsent();
  final seed=theme==2?Colors.cyan:const Color(0xfffa535e);
  final dark=theme!=1;
  final bg=theme==2?const Color(0xff101c2a):dark?const Color(0xff101012):const Color(0xfff5f6f8);
@@ -273,8 +485,8 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  setState(()=>currency=next);await save();
  }
 
- List<String> get customCategories=>widget.prefs.getStringList(scoped('custom_categories'))??[];
- List<String> get hiddenCategories=>widget.prefs.getStringList(scoped('hidden_categories'))??[];
+ List<String> get customCategories=>List<String>.from(ledgerCustom);
+ List<String> get hiddenCategories=>List<String>.from(ledgerHidden);
  List<String> get allCategories=>{...categoryTranslations.map((r)=>r[0]),...customCategories,...tx.map((t)=>t['cat'] as String)}.toList();
  Future<void> editCategory(BuildContext c,[String? old])async{
  String name=old??'';
@@ -282,8 +494,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  if(result==null||result==old||!mounted)return;
  if(allCategories.any((k)=>k.toLowerCase()==result.toLowerCase())||categoryTranslations.any((r)=>r.any((k)=>k.toLowerCase()==result.toLowerCase()))){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr('Bu kategoriya mavjud','Category already exists','Категория уже существует'))));return;}
  final list=customCategories;final hidden=hiddenCategories;if(old!=null){list.remove(old);if(hidden.remove(old))hidden.add(result);}list.add(result);
- await widget.prefs.setStringList(scoped('custom_categories'),list);await widget.prefs.setStringList(scoped('hidden_categories'),hidden);
- if(mounted)change((){if(old!=null){for(final t in tx){if(t['cat']==old)t['cat']=result;}}});
+ if(mounted)change((){ledgerCustom=list;ledgerHidden=hidden;if(old!=null){for(final t in tx){if(t['cat']==old)t['cat']=result;}}});
  }
  Future<void> manageCategories(BuildContext c)async{
  await showModalBottomSheet<void>(context:c,isScrollControlled:true,showDragHandle:true,builder:(d)=>StatefulBuilder(builder:(d,local)=>SafeArea(child:SizedBox(height:MediaQuery.of(d).size.height*.75,child:ListView(padding:const EdgeInsets.all(16),children:[
@@ -291,8 +502,8 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  for(final k in allCategories)ListTile(leading:Text(emoji(k)),title:Text(categoryName(k)),trailing:Row(mainAxisSize:MainAxisSize.min,children:[
  if(!categoryTranslations.any((r)=>r[0]==k))...[
  IconButton(icon:const Icon(Icons.edit_outlined,size:19),onPressed:()async{await editCategory(d,k);if(d.mounted)local((){});}),
- IconButton(icon:Icon(Icons.delete_outline,size:19,color:red),onPressed:()async{if(!await confirm(d)||!d.mounted)return;final list=customCategories..remove(k);final hidden=hiddenCategories..remove(k);await widget.prefs.setStringList(scoped('custom_categories'),list);await widget.prefs.setStringList(scoped('hidden_categories'),hidden);if(mounted)change((){for(final t in tx){if(t['cat']==k)t['cat']='Boshqa';}});if(d.mounted)local((){});})],
- Checkbox(value:!hiddenCategories.contains(k),onChanged:(v)async{final list=hiddenCategories;if(v==true){list.remove(k);}else if(!list.contains(k)){list.add(k);}await widget.prefs.setStringList(scoped('hidden_categories'),list);if(mounted)setState((){});if(d.mounted)local((){});})]))
+ IconButton(icon:Icon(Icons.delete_outline,size:19,color:red),onPressed:()async{if(!await confirm(d)||!d.mounted)return;final list=customCategories..remove(k);final hidden=hiddenCategories..remove(k);if(mounted)change((){ledgerCustom=list;ledgerHidden=hidden;for(final t in tx){if(t['cat']==k)t['cat']='Boshqa';}});if(d.mounted)local((){});})],
+ Checkbox(value:!hiddenCategories.contains(k),onChanged:(v)async{final list=hiddenCategories;if(v==true){list.remove(k);}else if(!list.contains(k)){list.add(k);}if(mounted)change(()=>ledgerHidden=list);if(d.mounted)local((){});})]))
  ])))));
  }
  final categoryTranslations=<List<String>>[['Ish','Work','Работа'],['Oziq-ovqat','Food','Продукты'],['Transport','Transport','Транспорт'],['Savdo','Shopping','Покупки'],['Ta’lim','Education','Образование'],['Uy','Home','Дом'],['Boshqa','Other','Другое'],['Pul','Money','Деньги']];
@@ -341,8 +552,9 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  User? get account=>Firebase.apps.isEmpty?null:FirebaseAuth.instance.currentUser;
  Future<void> deleteMoliyaAccount(BuildContext c)async{
  final user=account;if(user==null)return;
- final ok=await showDialog<bool>(context:c,builder:(d)=>AlertDialog(title:Text(tr('Moliya hisobini o‘chirish','Delete Moliya account','Удалить аккаунт Moliya')),content:Text(tr('Moliya hisobi, ushbu telefondagi operatsiyalar va maqsadlar butunlay o‘chiriladi. Google hisobingiz o‘chirilmaydi. Tashqi zaxira nusxalari saqlanadi.','Your Moliya account, transactions and goals on this phone will be permanently deleted. Your Google account and external backups will remain.','Аккаунт Moliya, операции и цели на этом телефоне будут удалены навсегда. Аккаунт Google и внешние копии сохранятся.')),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Bekor qilish','Cancel','Отмена'))),TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Butunlay o‘chirish','Delete permanently','Удалить навсегда'),style:TextStyle(color:red)))]));
+ final ok=await showDialog<bool>(context:c,builder:(d)=>AlertDialog(title:Text(tr('Moliya hisobini o‘chirish','Delete Moliya account','Удалить аккаунт Moliya')),content:Text(tr('Moliya hisobi, shu hisobning telefondagi va bulutdagi operatsiyalari hamda maqsadlari butunlay o‘chiriladi. Google hisobingiz o‘chirilmaydi. Tashqi zaxira nusxalari saqlanadi.','Your Moliya account and its phone and cloud transactions and goals will be permanently deleted. Your Google account and external backups will remain.','Аккаунт Moliya и его операции и цели на телефоне и в облаке будут удалены навсегда. Аккаунт Google и внешние копии сохранятся.')),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Bekor qilish','Cancel','Отмена'))),TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Butunlay o‘chirish','Delete permanently','Удалить навсегда'),style:TextStyle(color:red)))]));
  if(ok!=true||!c.mounted||accountSwitching)return;
+ if(cloudBusy){showAccountError(tr('Sinxronlash tugashini kuting','Wait for sync to finish','Дождитесь синхронизации'));return;}
  beginAccountSwitch();
  try{
  await persistLedger();
@@ -367,9 +579,11 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  Row(children:[Expanded(child:Text(account!=null?tr('Hisob','Account','Аккаунт'):returning?tr('Hisobingizga kirish','Sign in to your account','Вход в аккаунт'):tr('Salom, xush kelibsiz 👋','Hello, welcome 👋','Здравствуйте 👋'),style:const TextStyle(fontSize:25,fontWeight:FontWeight.w800))),IconButton(onPressed:busy?null:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
  if(account!=null)...[
  const Icon(Icons.account_circle,size:48),Text(account?.displayName??''),Text(account?.email??''),
- TextButton(onPressed:busy||accountSwitching?null:()async{local(()=>busy=true);beginAccountSwitch();try{await persistLedger();await FirebaseAuth.instance.signOut();try{await google.signOut();}catch(_){}if(d.mounted)Navigator.pop(d);}catch(_){showAccountError(tr('Hisobdan chiqishda xatolik','Sign-out failed','Ошибка выхода'));}finally{finishAccountSwitch();if(d.mounted)local(()=>busy=false);}},child:Text(tr('Hisobdan chiqish','Sign out','Выйти'))),TextButton(onPressed:busy?null:()async{local(()=>busy=true);try{await deleteMoliyaAccount(d);}finally{if(d.mounted)local(()=>busy=false);}},child:Text(tr('Moliya hisobini o‘chirish','Delete Moliya account','Удалить аккаунт Moliya'),style:TextStyle(color:red)))
+ TextButton(onPressed:busy?null:()async{Navigator.pop(d);if(!cloudEnabled){await askCloudConsent();}else if(cloudStatus=='conflict'){await resolveCloudConflict();}else{await syncCloud();}},child:Text(cloudLabel())),
+ if(cloudEnabled)TextButton(onPressed:busy?null:()async{await disableCloudSync();if(d.mounted)local((){});},child:Text(tr('Sinxronlashni o‘chirish','Turn off sync','Выключить синхронизацию'))),
+ TextButton(onPressed:busy||accountSwitching?null:()async{local(()=>busy=true);beginAccountSwitch();try{await persistLedger();await syncBeforeSignOut();await FirebaseAuth.instance.signOut();try{await google.signOut();}catch(_){}if(d.mounted)Navigator.pop(d);}catch(_){showAccountError(tr('Hisobdan chiqishda xatolik','Sign-out failed','Ошибка выхода'));}finally{finishAccountSwitch();if(d.mounted)local(()=>busy=false);}},child:Text(tr('Hisobdan chiqish','Sign out','Выйти'))),TextButton(onPressed:busy?null:()async{local(()=>busy=true);try{await deleteMoliyaAccount(d);}finally{if(d.mounted)local(()=>busy=false);}},child:Text(tr('Moliya hisobini o‘chirish','Delete Moliya account','Удалить аккаунт Moliya'),style:TextStyle(color:red)))
  ]else...[
- Text(tr('Google hisobingiz bilan davom eting. Birinchi kirishda hisob yaratiladi. Ma’lumotlar hozircha telefonda saqlanadi.','Continue with Google. Your account is created on first sign-in. Data remains on this device for now.','Продолжите через Google. При первом входе создаётся аккаунт. Данные пока хранятся на устройстве.'),style:const TextStyle(color:Colors.grey)),
+ Text(tr('Google hisobingiz bilan davom eting. Xohlasangiz ma’lumotlarni boshqa telefonlarga ham sinxronlaysiz.','Continue with Google. You can opt in to sync records across phones.','Продолжите через Google. Можно включить синхронизацию между телефонами.'),style:const TextStyle(color:Colors.grey)),
  const SizedBox(height:18),OutlinedButton(onPressed:busy?null:()async{
  local(()=>busy=true);beginAccountSwitch();
  try{await persistLedger();final user=await google.signIn();if(user==null)return;final auth=await user.authentication;await FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(accessToken:auth.accessToken,idToken:auth.idToken));if(mounted)finishWelcome();if(d.mounted)Navigator.pop(d);}
@@ -425,12 +639,12 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  ])));
  }));
  }
- int get monthlyLimit=>widget.prefs.getInt(scoped('monthly_limit_$currency'))??0;
+ int get monthlyLimit=>ledgerLimits[currency]??0;
  num get monthlySpent{final now=DateTime.now();final start=day(DateTime(now.year,now.month));final end=day(now);return sum(tx.where((t)=>t['date'].compareTo(start)>=0&&t['date'].compareTo(end)<=0).toList(),'out');}
  Future<void> editLimit(BuildContext c)async{
  String value=monthlyLimit==0?'':grouped(monthlyLimit.toString());
  final result=await showDialog<int>(context:c,builder:(d)=>AlertDialog(title:Text(tr('Oylik xarajat limiti','Monthly spending limit','Месячный лимит расходов')),content:TextFormField(initialValue:value,keyboardType:TextInputType.number,inputFormatters:[TextInputFormatter.withFunction((old,next){final v=grouped(next.text);return TextEditingValue(text:v,selection:TextSelection.collapsed(offset:v.length));})],decoration:InputDecoration(suffixText:currencyUnit,hintText:'0'),onChanged:(v)=>value=v),actions:[TextButton(onPressed:()=>Navigator.pop(d,0),child:Text(tr('O‘chirish','Disable','Отключить'))),TextButton(onPressed:()=>Navigator.pop(d),child:Text(tr('Bekor qilish','Cancel','Отмена'))),TextButton(onPressed:(){final n=parseAmount(value);if(n!=null&&n>0)Navigator.pop(d,n);},child:Text(tr('Saqlash','Save','Сохранить')))]));
- if(result!=null&&mounted){await widget.prefs.setInt(scoped('monthly_limit_$currency'),result);if(mounted)setState((){});}
+ if(result!=null&&mounted)change(()=>ledgerLimits[currency]=result);
  }
  Widget limitCard(BuildContext c){final limit=monthlyLimit;final spent=monthlySpent;final ratio=limit>0?spent/limit:0.0;final color=ratio>=1?red:ratio>=.8?Colors.orange:green;return panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Expanded(child:Text(tr('Oylik xarajat limiti','Monthly spending limit','Месячный лимит расходов'),style:const TextStyle(fontWeight:FontWeight.w700))),IconButton(onPressed:()=>editLimit(c),icon:const Icon(Icons.edit_outlined,size:19))]),Text(money(spent)+' / '+money(limit)),const SizedBox(height:10),LinearProgressIndicator(value:ratio.clamp(0.0,1.0).toDouble(),color:color,backgroundColor:Colors.grey.withAlpha(40),borderRadius:BorderRadius.circular(8)),const SizedBox(height:8),Text((ratio*100).toStringAsFixed(0)+'% • '+(spent>limit?tr('Limitdan oshdi','Over limit','Лимит превышен'):tr('Qoldi','Remaining','Осталось'))+': '+money((limit-spent).abs()),style:TextStyle(color:color,fontSize:12))]));}
  List<Widget> content(BuildContext c){
@@ -449,7 +663,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  if(page==1)return [panel(Column(children:[Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[IconButton(onPressed:()=>setState(()=>month=DateTime(month.year,month.month-1)),icon:Icon(Icons.chevron_left)),Text('${month.year} / ${month.month}'),IconButton(onPressed:()=>setState(()=>month=DateTime(month.year,month.month+1)),icon:Icon(Icons.chevron_right))]),GridView.count(crossAxisCount:7,shrinkWrap:true,physics:NeverScrollableScrollPhysics(),children:[...[tr('Du','Mon','Пн'),tr('Se','Tue','Вт'),tr('Ch','Wed','Ср'),tr('Pa','Thu','Чт'),tr('Ju','Fri','Пт'),tr('Sh','Sat','Сб'),tr('Ya','Sun','Вс')].map((x)=>Center(child:Text(x))),...List.generate(DateTime(month.year,month.month,1).weekday-1,(_)=>SizedBox()),...List.generate(DateTime(month.year,month.month+1,0).day,(i){final d=day(DateTime(month.year,month.month,i+1));return InkWell(onTap:()=>setState(()=>selected=selected==d?null:d),child:Container(decoration:BoxDecoration(color:selected==d?green:null,borderRadius:BorderRadius.circular(12)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text('${i+1}'),if(d==day(DateTime.now()))Icon(Icons.circle,size:8,color:selected==d?Colors.white:green)])));})])])),if(selected!=null)...entries(c,tx.where((t)=>t['date']==selected).toList()) else ...[heading(tr('Barcha operatsiyalar','All transactions','Все операции')),...entries(c,tx)]];
  if(page==2)return [if(monthlyLimit>0)limitCard(c),...analysisContent(c)];
  if(page==3)return [FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:green),onPressed:()=>newGoal(c),icon:Icon(Icons.add),label:Text(tr('Yangi maqsad','New goal','Новая цель'))),SizedBox(height:16), ...goals.map((g)=>panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Text(g['emoji'] as String? ?? emoji(g['name']),style:TextStyle(fontSize:28)),SizedBox(width:10),Expanded(child:Text(g['name'])),IconButton(onPressed:()async{if(await confirm(c))change(()=>goals.remove(g));},icon:Icon(Icons.delete_outline,size:19,color:red))]),Text(money(g['saved']),style:TextStyle(fontSize:23,color:green)),Text('${tr('Maqsad','Target','Цель')}: ${money(g['target'])}'),SizedBox(height:12),LinearProgressIndicator(value:(g['saved']/g['target']).clamp(0.0,1.0).toDouble(),color:green,backgroundColor:Colors.grey.withAlpha(40),borderRadius:BorderRadius.circular(8)),SizedBox(height:14),pill(Text('${tr('Qoldi','Remaining','Осталось')}: ${money((g['target']-g['saved']).clamp(0,g['target']))}',style:TextStyle(fontSize:12))),Row(children:[Expanded(child:TextButton(style:TextButton.styleFrom(foregroundColor:green),onPressed:()=>goalAmount(c,g,1),child:Text(tr('+ Qo‘shish','+ Add','+ Добавить')))),Expanded(child:TextButton(onPressed:()=>goalAmount(c,g,-1),child:Text(tr('− Ayirish','− Subtract','− Вычесть'))))])])))];
- return [heading(tr('Til','Language','Язык')),ListTile(leading:settingsIcon(c,'globe_with_meridians','🌐'),title:Text(['O‘zbekcha','English','Русский'][lang]),trailing:const Icon(Icons.chevron_right),onTap:()=>chooseLanguage(c)),ListTile(leading:settingsIcon(c,'currency_exchange','💵'),title:Text(tr('Valyuta','Currency','Валюта')),subtitle:Text(currencyName(currency)),trailing:Text(currency),onTap:()=>chooseCurrency(c)),ListTile(leading:settingsIcon(c,'money_bag','💰'),title:Text(tr('Oylik xarajat limiti','Monthly spending limit','Месячный лимит расходов')),subtitle:Text(monthlyLimit>0?money(monthlyLimit):tr('Belgilanmagan','Not set','Не установлен')),onTap:()=>editLimit(c)),ListTile(leading:settingsIcon(c,'label','🏷️'),title:Text(tr('Kategoriyalar','Categories','Категории')),onTap:()=>manageCategories(c)),heading(tr('Bildirishnomalar','Notifications','Уведомления')),SwitchListTile(secondary:const Icon(Icons.notifications_outlined),title:Text(tr('Kunlik eslatma','Daily reminder','Ежедневное напоминание')),value:reminderEnabled,onChanged:reminderBusy?null:(v)=>configureReminder(v,TimeOfDay(hour:reminderHour,minute:reminderMinute))),ListTile(title:Text(tr('Eslatma vaqti','Reminder time','Время напоминания')),trailing:Text('${reminderHour.toString().padLeft(2,'0')}:${reminderMinute.toString().padLeft(2,'0')}'),onTap:reminderBusy?null:()=>chooseReminderTime(c)),heading(tr('Hisob','Account','Аккаунт')),ListTile(leading:settingsIcon(c,'cloud','☁️'),title:Text(account==null?tr('Kirish','Sign in','Вход'):tr('Google hisobi','Google account','Аккаунт Google')),subtitle:Text(account?.email??tr('Google hisobi • mahalliy ma’lumotlar','Google account • local data','Google аккаунт • локальные данные')),trailing:Icon(Icons.chevron_right),onTap:()=>loginSheet(c)),heading(tr('Xavfsizlik','Security','Безопасность')),ListTile(leading:settingsIcon(c,'locked','🔒'),title:Text(tr('PIN-kod','PIN code','PIN-код')),subtitle:Text(pin==null?tr('O‘chiq','Off','Выкл'):tr('Yoqilgan','On','Вкл')),onTap:()=>configurePin(c)),SwitchListTile(secondary:settingsIcon(c,'key','🔑'),title:Text(tr('Biometrik himoya','Biometric unlock','Биометрическая защита')),value:pin!=null&&biometricEnabled,onChanged:pin==null||pinBusy?null:(v)async{if(v){await biometricUnlock(c,setup:true);}else{await widget.prefs.setBool('biometric_enabled',false);if(mounted)setState((){});}}),ListTile(leading:settingsIcon(c,'locked','🔒'),title:Text(tr('Avtomatik qulflash','Auto lock','Автоблокировка')),subtitle:Text(lockLabel(lockMinutes)),onTap:()=>chooseLockDelay(c),trailing:const Icon(Icons.chevron_right)),if(pin!=null)ListTile(title:Text(tr('Kirish kodini faolsizlantirish','Disable passcode','Отключить код-пароль'),style:const TextStyle(color:Colors.redAccent)),onTap:()=>disablePin(c)),heading(tr('Ko‘rinish','Appearance','Внешний вид')),panel(Row(children:[Container(width:48,height:48,decoration:BoxDecoration(color:Colors.grey.withAlpha(25),shape:BoxShape.circle),child:Center(child:Text('🌗',style:TextStyle(fontSize:25)))),SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Tungi rejim','Dark mode','Тёмная тема'),style:TextStyle(fontSize:16,fontWeight:FontWeight.w600)),Text(tr('Kechqurun ko‘zga yengil','Easy on the eyes at night','Комфортно для глаз вечером'),style:TextStyle(fontSize:12,color:Colors.grey))])),Switch(value:theme!=1,onChanged:(v){setState(()=>theme=v?0:1);unawaited(widget.prefs.setInt('device_theme',theme));},activeThumbColor:Colors.black,activeTrackColor:Colors.white)])),heading(tr('🗂️ Ma’lumotlar','🗂️ Data','🗂️ Данные')),ListTile(leading:settingsIcon(c,'speech_balloon','💬'),title:Text(tr('Fikr bildirish','Feedback','Обратная связь')),subtitle:Text(tr('Telegram orqali yozing','Contact via Telegram','Напишите в Telegram')),trailing:const Icon(Icons.chevron_right),onTap:()async{try{if(!await launchUrl(Uri.parse('https://t.me/rxmnf'),mode:LaunchMode.externalApplication))throw StateError('link');}catch(_){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr('Havola ochilmadi','Could not open link','Не удалось открыть ссылку'))));}}),ListTile(leading:settingsIcon(c,'shield','🛡️'),title:Text(tr('Maxfiylik siyosati','Privacy policy','Политика конфиденциальности')),onTap:()=>privacyPolicy(c)),panel(Column(children:[Text(tr('Ma’lumotlar qurilmada saqlanadi.','Data is stored on this device.','Данные хранятся на устройстве.')),TextButton(onPressed:()async{if(await confirm(c))change(()=>tx.clear());},child:Text(tr('Tarixni tozalash','Clear history','Очистить историю'),style:TextStyle(color:red)))]))];
+ return [heading(tr('Til','Language','Язык')),ListTile(leading:settingsIcon(c,'globe_with_meridians','🌐'),title:Text(['O‘zbekcha','English','Русский'][lang]),trailing:const Icon(Icons.chevron_right),onTap:()=>chooseLanguage(c)),ListTile(leading:settingsIcon(c,'currency_exchange','💵'),title:Text(tr('Valyuta','Currency','Валюта')),subtitle:Text(currencyName(currency)),trailing:Text(currency),onTap:()=>chooseCurrency(c)),ListTile(leading:settingsIcon(c,'money_bag','💰'),title:Text(tr('Oylik xarajat limiti','Monthly spending limit','Месячный лимит расходов')),subtitle:Text(monthlyLimit>0?money(monthlyLimit):tr('Belgilanmagan','Not set','Не установлен')),onTap:()=>editLimit(c)),ListTile(leading:settingsIcon(c,'label','🏷️'),title:Text(tr('Kategoriyalar','Categories','Категории')),onTap:()=>manageCategories(c)),heading(tr('Bildirishnomalar','Notifications','Уведомления')),SwitchListTile(secondary:const Icon(Icons.notifications_outlined),title:Text(tr('Kunlik eslatma','Daily reminder','Ежедневное напоминание')),value:reminderEnabled,onChanged:reminderBusy?null:(v)=>configureReminder(v,TimeOfDay(hour:reminderHour,minute:reminderMinute))),ListTile(title:Text(tr('Eslatma vaqti','Reminder time','Время напоминания')),trailing:Text('${reminderHour.toString().padLeft(2,'0')}:${reminderMinute.toString().padLeft(2,'0')}'),onTap:reminderBusy?null:()=>chooseReminderTime(c)),heading(tr('Hisob','Account','Аккаунт')),ListTile(leading:settingsIcon(c,'cloud','☁️'),title:Text(account==null?tr('Kirish','Sign in','Вход'):tr('Google hisobi','Google account','Аккаунт Google')),subtitle:Text(account==null?tr('Google hisobi','Google account','Аккаунт Google'):'${account?.email??""} • ${cloudLabel()}'),trailing:Icon(Icons.chevron_right),onTap:()=>loginSheet(c)),heading(tr('Xavfsizlik','Security','Безопасность')),ListTile(leading:settingsIcon(c,'locked','🔒'),title:Text(tr('PIN-kod','PIN code','PIN-код')),subtitle:Text(pin==null?tr('O‘chiq','Off','Выкл'):tr('Yoqilgan','On','Вкл')),onTap:()=>configurePin(c)),SwitchListTile(secondary:settingsIcon(c,'key','🔑'),title:Text(tr('Biometrik himoya','Biometric unlock','Биометрическая защита')),value:pin!=null&&biometricEnabled,onChanged:pin==null||pinBusy?null:(v)async{if(v){await biometricUnlock(c,setup:true);}else{await widget.prefs.setBool('biometric_enabled',false);if(mounted)setState((){});}}),ListTile(leading:settingsIcon(c,'locked','🔒'),title:Text(tr('Avtomatik qulflash','Auto lock','Автоблокировка')),subtitle:Text(lockLabel(lockMinutes)),onTap:()=>chooseLockDelay(c),trailing:const Icon(Icons.chevron_right)),if(pin!=null)ListTile(title:Text(tr('Kirish kodini faolsizlantirish','Disable passcode','Отключить код-пароль'),style:const TextStyle(color:Colors.redAccent)),onTap:()=>disablePin(c)),heading(tr('Ko‘rinish','Appearance','Внешний вид')),panel(Row(children:[Container(width:48,height:48,decoration:BoxDecoration(color:Colors.grey.withAlpha(25),shape:BoxShape.circle),child:Center(child:Text('🌗',style:TextStyle(fontSize:25)))),SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Tungi rejim','Dark mode','Тёмная тема'),style:TextStyle(fontSize:16,fontWeight:FontWeight.w600)),Text(tr('Kechqurun ko‘zga yengil','Easy on the eyes at night','Комфортно для глаз вечером'),style:TextStyle(fontSize:12,color:Colors.grey))])),Switch(value:theme!=1,onChanged:(v){setState(()=>theme=v?0:1);unawaited(widget.prefs.setInt('device_theme',theme));},activeThumbColor:Colors.black,activeTrackColor:Colors.white)])),heading(tr('🗂️ Ma’lumotlar','🗂️ Data','🗂️ Данные')),ListTile(leading:settingsIcon(c,'speech_balloon','💬'),title:Text(tr('Fikr bildirish','Feedback','Обратная связь')),subtitle:Text(tr('Telegram orqali yozing','Contact via Telegram','Напишите в Telegram')),trailing:const Icon(Icons.chevron_right),onTap:()async{try{if(!await launchUrl(Uri.parse('https://t.me/rxmnf'),mode:LaunchMode.externalApplication))throw StateError('link');}catch(_){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr('Havola ochilmadi','Could not open link','Не удалось открыть ссылку'))));}}),ListTile(leading:settingsIcon(c,'shield','🛡️'),title:Text(tr('Maxfiylik siyosati','Privacy policy','Политика конфиденциальности')),onTap:()=>privacyPolicy(c)),panel(Column(children:[Text(tr('Ma’lumotlar qurilmada saqlanadi.','Data is stored on this device.','Данные хранятся на устройстве.')),TextButton(onPressed:()async{if(await confirm(c))change(()=>tx.clear());},child:Text(tr('Tarixni tozalash','Clear history','Очистить историю'),style:TextStyle(color:red)))]))];
  }
 
  Widget appEmoji(String asset,String glyph,double size)=>moliyaEmojiLoaded?Text(glyph,style:TextStyle(fontFamily:'MoliyaEmoji',fontSize:size,height:1.1)):Image.asset('assets/emoji/$asset.png',width:size,height:size,fit:BoxFit.contain,errorBuilder:(_,__,___)=>Text(glyph,style:TextStyle(fontSize:size)));
@@ -496,33 +710,13 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  if(time!=null&&mounted)await configureReminder(reminderEnabled,time);
  }
  Widget settingsIcon(BuildContext c,String asset,String fallback)=>Container(width:46,height:46,decoration:BoxDecoration(shape:BoxShape.circle,color:Theme.of(c).colorScheme.onSurface.withAlpha(12)),alignment:Alignment.center,child:moliyaEmojiLoaded?appEmoji(asset,fallback,28):Image.asset('assets/emoji/$asset.png',width:28,height:28,fit:BoxFit.contain,filterQuality:FilterQuality.high,errorBuilder:(_,__,___)=>Icon(switch(asset){'globe_with_meridians'=>Icons.language,'currency_exchange'=>Icons.currency_exchange,'money_bag'=>Icons.account_balance_wallet_outlined,'label'=>Icons.label_outline,'cloud'=>Icons.cloud_outlined,'locked'=>Icons.lock_outline,'key'=>Icons.fingerprint,'speech_balloon'=>Icons.chat_bubble_outline,'bar_chart'=>Icons.bar_chart,'outbox_tray'=>Icons.file_upload_outlined,'floppy_disk'=>Icons.save_outlined,'counterclockwise_arrows_button'=>Icons.sync,'shield'=>Icons.shield_outlined,_=>Icons.settings_outlined},size:26)));
- Future<void> testCloud(BuildContext c)async{
- String message;
- try{
- final user=FirebaseAuth.instance.currentUser;
- if(user==null){message=tr('Avval Google hisobiga kiring','Sign in with Google first','Сначала войдите через Google');}
- else{
- if(!user.providerData.any((p)=>p.providerId=='google.com'))throw StateError('Google account required');
- final account=FirebaseFirestore.instance.collection('users').doc(user.uid);
- await account.set({'schemaVersion':1},SetOptions(merge:true)).timeout(const Duration(seconds:15));
- final ref=account.collection('diagnostics').doc();
- try{
- await ref.set({'test':true}).timeout(const Duration(seconds:15));
- final result=await ref.get(const GetOptions(source:Source.server)).timeout(const Duration(seconds:15));
- if(result.data()?['test']!=true)throw StateError('test');
- message=tr('Bulut sinovi muvaffaqiyatli','Cloud test passed','Проверка облака успешна');
- }finally{await ref.delete().timeout(const Duration(seconds:15));}
- }
- }catch(_){message=tr('Bulut sinovi bajarilmadi','Cloud test failed','Ошибка проверки облака');}
- if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(message)));
- }
  Future<void> diagnostics(BuildContext c)async{
  await showModalBottomSheet<void>(context:c,isScrollControlled:true,showDragHandle:true,builder:(d)=>StatefulBuilder(builder:(d,local){final events=widget.prefs.getStringList('diagnostic_events')??[];return SafeArea(child:SizedBox(height:MediaQuery.of(d).size.height*.65,child:ListView(padding:const EdgeInsets.all(20),children:[Text(tr('Diagnostika','Diagnostics','Диагностика'),style:const TextStyle(fontSize:23,fontWeight:FontWeight.w800)),Text(tr('Faqat xato turi va vaqti telefonda saqlanadi.','Only error source and time are stored on the phone.','На телефоне сохраняются только источник и время ошибки.')),const SizedBox(height:12),Text(tr('Qaydlar','Events','События')+': '+events.length.toString()),for(final raw in events.reversed)Builder(builder:(_){try{final e=jsonDecode(raw);return ListTile(dense:true,leading:const Icon(Icons.error_outline),title:Text(e['source']=='flutter'?'Flutter':e['source']=='async'?'Async':tr('Ilova','App','Приложение')),subtitle:Text(e['time'].toString()));}catch(_){return const SizedBox.shrink();}}),TextButton(onPressed:events.isEmpty?null:()async{await widget.prefs.remove('diagnostic_events');if(d.mounted)local((){});},child:Text(tr('Qaydlarni tozalash','Clear events','Очистить события')))])));}));
  }
  Future<void> privacyPolicy(BuildContext c)async{
  final sections=[
  (tr('Ma’lumotlar','Data','Данные'),tr('Operatsiyalar va maqsadlar har bir Google hisobi yoki hisobsiz rejim uchun telefonda alohida saqlanadi. Google orqali kirishda Firebase Authentication hisob identifikatori, ism va elektron pochtani qayta ishlaydi.','Transactions and goals are stored separately on your phone for each Google account and guest mode. Google sign-in uses Firebase Authentication to process account ID, name and email.','Операции и цели хранятся на телефоне отдельно для каждого аккаунта Google и гостевого режима. При входе Firebase Authentication обрабатывает идентификатор, имя и электронную почту.')),
- (tr('Bulut','Cloud','Облако'),tr('Moliyaviy yozuvlarni avtomatik bulutga yuklash hozircha yoqilmagan.','Automatic cloud upload of financial records is not enabled.','Автоматическая загрузка финансовых записей пока отключена.')),
+ (tr('Bulut','Cloud','Облако'),tr('Rozilik berilganda Google hisobidagi operatsiyalar, maqsadlar va moliyaviy sozlamalar Firebase Firestore’da saqlanadi va boshqa telefonga tiklanadi. Hisobsiz yozuvlar, PIN va biometrik ma’lumotlar yuborilmaydi. Sinxronlashni o‘chirish mavjud bulut nusxasini o‘chirmaydi; hisobni o‘chirish bulutdagi nusxani ham o‘chiradi.','With consent, Google-account transactions, goals and financial settings are stored in Firebase Firestore for restore on other phones. Guest records, PINs and biometrics are not uploaded. Turning off sync does not delete the existing cloud copy; deleting the account removes it.','При согласии операции, цели и финансовые настройки аккаунта Google хранятся в Firebase Firestore для восстановления на других телефонах. Гостевые записи, PIN и биометрия не отправляются. Отключение синхронизации не удаляет облачную копию; удаление аккаунта удаляет её.')),
  (tr('Himoya','Security','Защита'),tr('PIN himoyalangan xotirada saqlanadi. Biometrik tekshiruv Android orqali bajariladi; ilova barmoq izi tasvirini olmaydi. PIN ilovaga kirishni cheklaydi, lekin barcha moliyaviy fayllarni shifrlamaydi.','PIN is stored using secure storage. Android performs biometric checks; the app does not receive fingerprint images. PIN limits app access but does not encrypt all financial files.','PIN хранится в защищённом хранилище. Биометрию проверяет Android; приложение не получает изображения отпечатков. PIN ограничивает доступ, но не шифрует все финансовые файлы.')),
  (tr('Zaxira va eksport','Backup and export','Копии и экспорт'),tr('Nusxalangan ma’lumotlar shifrlanmagan bo‘lishi mumkin. Ularni xavfsiz joyda saqlang.','Copied data may be unencrypted. Store it securely.','Скопированные данные могут быть незашифрованными. Храните их безопасно.')),
  (tr('O‘chirish','Deletion','Удаление'),tr('Sozlamalardagi hisob bo‘limidan Moliya hisobini o‘chirish mumkin. Tashqi nusxalar va Google hisobining o‘zi o‘chirilmaydi.','Delete your Moliya account from account settings. External copies and your Google account are not deleted.','Аккаунт Moliya можно удалить в настройках аккаунта. Внешние копии и сам аккаунт Google не удаляются.')),
@@ -638,7 +832,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  String suggestionAsset(String k)=>{'Ish':'briefcase','Oziq-ovqat':'hamburger','Transport':'taxi','Savdo':'shopping_cart','Ta’lim':'books','Uy':'house','Boshqa':'package','Sozlamalar':'gear','Pul':'money_with_wings'}[k]??'package';
  Future<void> editTx(BuildContext c,[Map<String,dynamic>? old,String? initialType])async{
  final amount=TextEditingController(text:grouped(old?['amount']?.toString()??'')),cat=TextEditingController(text:categoryName(old?['cat']??'Ish')),note=TextEditingController(text:old?['note']??'');bool suggestions=false;String type=old?['type']??initialType??'in';DateTime date=DateTime.tryParse(old?['date']??'')??DateTime.now();
- await showModalBottomSheet(context:c,isScrollControlled:true,useSafeArea:true,backgroundColor:Colors.transparent,barrierColor:Colors.black54,builder:(d)=>BackdropFilter(filter:ImageFilter.blur(sigmaX:6,sigmaY:6),child:SafeArea(top:false,child:Material(color:Theme.of(d).cardColor,borderRadius:BorderRadius.circular(28),clipBehavior:Clip.antiAlias,child:StatefulBuilder(builder:(d,local)=>Padding(padding:EdgeInsets.fromLTRB(16,12,16,MediaQuery.of(d).viewInsets.bottom+16),child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[Container(width:32,height:4,margin:const EdgeInsets.only(bottom:12),decoration:BoxDecoration(color:Colors.grey.withAlpha(100),borderRadius:BorderRadius.circular(4))),heading(old!=null?tr('Tahrirlash','Edit','Редактировать'):initialType=='in'?tr('Daromad qo‘shish','Add income','Добавить доход'):initialType=='out'?tr('Xarajat qo‘shish','Add expense','Добавить расход'):tr('Operatsiya qo‘shish','Add transaction','Добавить операцию')),if(initialType==null)Row(children:List.generate(2,(i){final k=i==0?'in':'out';final color=i==0?green:red;return Expanded(child:Padding(padding:const EdgeInsets.all(4),child:InkWell(borderRadius:BorderRadius.circular(18),onTap:()=>local(()=>type=k),child:AnimatedContainer(duration:Duration(milliseconds:180),height:58,decoration:BoxDecoration(color:color.withAlpha(type==k?65:12),borderRadius:BorderRadius.circular(18),border:Border.all(color:color.withAlpha(type==k?255:65))),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(i==0?Icons.add_circle_outline:Icons.remove_circle_outline,color:color),SizedBox(width:6),Text(i==0?tr('Daromad','Income','Доход'):tr('Xarajat','Expense','Расход'),style:TextStyle(color:color,fontWeight:FontWeight.w600,fontSize:15))])))));})),Center(child:ValueListenableBuilder<TextEditingValue>(valueListenable:amount,builder:(context,value,_)=>Row(mainAxisSize:MainAxisSize.min,mainAxisAlignment:MainAxisAlignment.center,children:[Flexible(child:IntrinsicWidth(child:TextField(controller:amount,textAlign:TextAlign.center,keyboardType:TextInputType.number,inputFormatters:[TextInputFormatter.withFunction((old,next){final v=grouped(next.text);return TextEditingValue(text:v,selection:TextSelection.collapsed(offset:v.length));})],style:const TextStyle(fontSize:36,fontWeight:FontWeight.w800),decoration:InputDecoration(hintText:'0',isDense:true,contentPadding:const EdgeInsets.symmetric(vertical:12,horizontal:4),border:InputBorder.none,enabledBorder:InputBorder.none,focusedBorder:InputBorder.none)))),const SizedBox(width:6),Text(currencyUnit,style:TextStyle(fontSize:19,color:Theme.of(context).colorScheme.onSurface.withAlpha(160)))]))),Align(alignment:Alignment.center,child:Wrap(spacing:8,runSpacing:0,children:(currency=='UZS'?[10000,50000]:currency=='RUB'||currency=='KZT'?[100,500]:[10,50]).map((n)=>ActionChip(visualDensity:VisualDensity.compact,label:Text('${NumberFormat.decimalPattern('en_US').format(n).replaceAll(',', ' ')} ${currencyUnit}',style:TextStyle(fontSize:11)),onPressed:()=>local(()=>amount.text=grouped(n.toString())))).toList())),TextField(controller:cat,decoration:InputDecoration(prefixIcon:const Icon(Icons.category_outlined,size:20),hintText:tr('Toifa','Category','Категория'),filled:true,fillColor:Colors.grey.withAlpha(22),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none),isDense:true)),Align(alignment:Alignment.centerLeft,child:TextButton.icon(style:TextButton.styleFrom(foregroundColor:Theme.of(d).colorScheme.onSurface.withAlpha(180)),onPressed:()=>local(()=>suggestions=!suggestions),icon:Icon(suggestions?Icons.expand_less:Icons.expand_more),label:Text(tr('Tavsiyalar','Suggestions','Рекомендации')))),AnimatedSize(duration:Duration(milliseconds:200),child:suggestions?Wrap(spacing:5,runSpacing:2,children:allCategories.where((k)=>!hiddenCategories.contains(k)).map((k)=>ActionChip(visualDensity:VisualDensity.compact,avatar:appEmoji(suggestionAsset(k),emoji(k),20),label:Text(categoryName(k),style:TextStyle(fontSize:11)),onPressed:()=>local((){cat.text=categoryName(k);suggestions=false;}))).toList()):const SizedBox.shrink()),TextField(controller:note,decoration:InputDecoration(prefixIcon:const Icon(Icons.notes_rounded,size:20),hintText:tr('Izoh','Note','Заметка'),filled:true,fillColor:Colors.grey.withAlpha(22),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none),isDense:true)),TextButton.icon(onPressed:()async{final picked=await showDatePicker(context:d,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)local(()=>date=picked);},icon:Icon(Icons.calendar_today),style:TextButton.styleFrom(foregroundColor:Theme.of(d).colorScheme.onSurface.withAlpha(180)),label:Text(dateLabel(day(date)))),FilledButton(style:FilledButton.styleFrom(backgroundColor:type=='in'?green:red,minimumSize:const Size(140,44),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))),onPressed:(){final n=parseAmount(amount.text);if(n==null||n<=0||cat.text.trim().isEmpty)return;change((){if(old!=null)tx.remove(old);tx.add({'type':type,'amount':n,'cat':categoryKey(cat.text.trim()),'note':note.text,'date':day(date)});});Navigator.pop(d);},child:Text(tr('Saqlash','Save','Сохранить')))]))))))));
+ await showModalBottomSheet(context:c,isScrollControlled:true,useSafeArea:true,backgroundColor:Colors.transparent,barrierColor:Colors.black54,builder:(d)=>BackdropFilter(filter:ImageFilter.blur(sigmaX:6,sigmaY:6),child:SafeArea(top:false,child:Material(color:Theme.of(d).cardColor,borderRadius:BorderRadius.circular(28),clipBehavior:Clip.antiAlias,child:StatefulBuilder(builder:(d,local)=>Padding(padding:EdgeInsets.fromLTRB(16,12,16,MediaQuery.of(d).viewInsets.bottom+16),child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[Container(width:32,height:4,margin:const EdgeInsets.only(bottom:12),decoration:BoxDecoration(color:Colors.grey.withAlpha(100),borderRadius:BorderRadius.circular(4))),heading(old!=null?tr('Tahrirlash','Edit','Редактировать'):initialType=='in'?tr('Daromad qo‘shish','Add income','Добавить доход'):initialType=='out'?tr('Xarajat qo‘shish','Add expense','Добавить расход'):tr('Operatsiya qo‘shish','Add transaction','Добавить операцию')),if(initialType==null)Row(children:List.generate(2,(i){final k=i==0?'in':'out';final color=i==0?green:red;return Expanded(child:Padding(padding:const EdgeInsets.all(4),child:InkWell(borderRadius:BorderRadius.circular(18),onTap:()=>local(()=>type=k),child:AnimatedContainer(duration:Duration(milliseconds:180),height:58,decoration:BoxDecoration(color:color.withAlpha(type==k?65:12),borderRadius:BorderRadius.circular(18),border:Border.all(color:color.withAlpha(type==k?255:65))),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(i==0?Icons.add_circle_outline:Icons.remove_circle_outline,color:color),SizedBox(width:6),Text(i==0?tr('Daromad','Income','Доход'):tr('Xarajat','Expense','Расход'),style:TextStyle(color:color,fontWeight:FontWeight.w600,fontSize:15))])))));})),Center(child:ValueListenableBuilder<TextEditingValue>(valueListenable:amount,builder:(context,value,_)=>Row(mainAxisSize:MainAxisSize.min,mainAxisAlignment:MainAxisAlignment.center,children:[Flexible(child:IntrinsicWidth(child:TextField(controller:amount,textAlign:TextAlign.center,keyboardType:TextInputType.number,inputFormatters:[TextInputFormatter.withFunction((old,next){final v=grouped(next.text);return TextEditingValue(text:v,selection:TextSelection.collapsed(offset:v.length));})],style:const TextStyle(fontSize:36,fontWeight:FontWeight.w800),decoration:InputDecoration(hintText:'0',isDense:true,contentPadding:const EdgeInsets.symmetric(vertical:12,horizontal:4),border:InputBorder.none,enabledBorder:InputBorder.none,focusedBorder:InputBorder.none)))),const SizedBox(width:6),Text(currencyUnit,style:TextStyle(fontSize:19,color:Theme.of(context).colorScheme.onSurface.withAlpha(160)))]))),Align(alignment:Alignment.center,child:Wrap(spacing:8,runSpacing:0,children:(currency=='UZS'?[10000,50000]:currency=='RUB'||currency=='KZT'?[100,500]:[10,50]).map((n)=>ActionChip(visualDensity:VisualDensity.compact,label:Text('${NumberFormat.decimalPattern('en_US').format(n).replaceAll(',', ' ')} ${currencyUnit}',style:TextStyle(fontSize:11)),onPressed:()=>local(()=>amount.text=grouped(n.toString())))).toList())),TextField(controller:cat,decoration:InputDecoration(prefixIcon:const Icon(Icons.category_outlined,size:20),hintText:tr('Toifa','Category','Категория'),filled:true,fillColor:Colors.grey.withAlpha(22),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none),isDense:true)),Align(alignment:Alignment.centerLeft,child:TextButton.icon(style:TextButton.styleFrom(foregroundColor:Theme.of(d).colorScheme.onSurface.withAlpha(180)),onPressed:()=>local(()=>suggestions=!suggestions),icon:Icon(suggestions?Icons.expand_less:Icons.expand_more),label:Text(tr('Tavsiyalar','Suggestions','Рекомендации')))),AnimatedSize(duration:Duration(milliseconds:200),child:suggestions?Wrap(spacing:5,runSpacing:2,children:allCategories.where((k)=>!hiddenCategories.contains(k)).map((k)=>ActionChip(visualDensity:VisualDensity.compact,avatar:appEmoji(suggestionAsset(k),emoji(k),20),label:Text(categoryName(k),style:TextStyle(fontSize:11)),onPressed:()=>local((){cat.text=categoryName(k);suggestions=false;}))).toList()):const SizedBox.shrink()),TextField(controller:note,decoration:InputDecoration(prefixIcon:const Icon(Icons.notes_rounded,size:20),hintText:tr('Izoh','Note','Заметка'),filled:true,fillColor:Colors.grey.withAlpha(22),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none),isDense:true)),TextButton.icon(onPressed:()async{final picked=await showDatePicker(context:d,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)local(()=>date=picked);},icon:Icon(Icons.calendar_today),style:TextButton.styleFrom(foregroundColor:Theme.of(d).colorScheme.onSurface.withAlpha(180)),label:Text(dateLabel(day(date)))),FilledButton(style:FilledButton.styleFrom(backgroundColor:type=='in'?green:red,minimumSize:const Size(140,44),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))),onPressed:(){final n=parseAmount(amount.text);if(n==null||n<=0||cat.text.trim().isEmpty)return;change((){if(old!=null)tx.remove(old);tx.add({'id':old?['id']??recordId(),'type':type,'amount':n,'cat':categoryKey(cat.text.trim()),'note':note.text,'date':day(date)});});Navigator.pop(d);},child:Text(tr('Saqlash','Save','Сохранить')))]))))))));
  amount.dispose();cat.dispose();note.dispose();
  }
  Widget field(TextEditingController t,String label,{bool numeric=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:TextField(controller:t,keyboardType:numeric?TextInputType.number:TextInputType.text,inputFormatters:numeric?[TextInputFormatter.withFunction((old,next){final value=grouped(next.text);return TextEditingValue(text:value,selection:TextSelection.collapsed(offset:value.length));})]:null,decoration:InputDecoration(isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:10),labelText:label,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14)))));
@@ -649,7 +843,7 @@ class _MoliyaState extends State<Moliya> with WidgetsBindingObserver{
  Wrap(spacing:5,children:['💻','📱','🚗','🏠','✈️','🎯'].map((e)=>InkWell(onTap:()=>local(()=>chosen=e),borderRadius:BorderRadius.circular(10),child:AnimatedContainer(duration:Duration(milliseconds:180),width:36,height:38,alignment:Alignment.center,decoration:BoxDecoration(color:chosen==e?green.withAlpha(55):Colors.grey.withAlpha(24),borderRadius:BorderRadius.circular(10),border:Border.all(color:chosen==e?green:Colors.transparent)),child:Text(e,style:TextStyle(fontSize:21))))).toList()),
  const SizedBox(height:16),TextField(controller:name,decoration:InputDecoration(hintText:tr('Maqsad nomi','Goal name','Название цели'),filled:true,fillColor:Theme.of(d).colorScheme.onSurface.withAlpha(12),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none))),const SizedBox(height:16),
  Text(tr('Kerakli summa','Target amount','Целевая сумма'),style:const TextStyle(color:Colors.grey)),Row(mainAxisAlignment:MainAxisAlignment.center,children:[Flexible(child:IntrinsicWidth(child:TextField(controller:target,keyboardType:TextInputType.number,textAlign:TextAlign.center,style:const TextStyle(fontSize:30,fontWeight:FontWeight.w600),onChanged:(v){final f=grouped(v);if(f!=v)target.value=TextEditingValue(text:f,selection:TextSelection.collapsed(offset:f.length));},decoration:const InputDecoration(hintText:'0',border:InputBorder.none)))),const SizedBox(width:6),Text(currencyUnit)]),const SizedBox(height:12),
- FilledButton(style:FilledButton.styleFrom(backgroundColor:green,minimumSize:const Size(150,44)),onPressed:(){final t=parseAmount(target.text);if(locked||t==null||t<=0||name.text.trim().isEmpty)return;change(()=>goals.add({'name':name.text.trim(),'target':t,'saved':0,'emoji':chosen}));Navigator.pop(d);},child:Text(tr('Saqlash','Save','Сохранить')))
+ FilledButton(style:FilledButton.styleFrom(backgroundColor:green,minimumSize:const Size(150,44)),onPressed:(){final t=parseAmount(target.text);if(locked||t==null||t<=0||name.text.trim().isEmpty)return;change(()=>goals.add({'id':recordId(),'name':name.text.trim(),'target':t,'saved':0,'emoji':chosen}));Navigator.pop(d);},child:Text(tr('Saqlash','Save','Сохранить')))
 
  ]))))));
  name.dispose();target.dispose();
